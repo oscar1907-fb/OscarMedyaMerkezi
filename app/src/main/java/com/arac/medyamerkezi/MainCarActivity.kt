@@ -9,6 +9,11 @@ class MainCarActivity : CarActivity() {
 
     override fun onCreate(bundle: Bundle?) {
         super.onCreate(bundle)
+        try {
+            setIgnoreConfigChanges(0xFFFFFFFF.toInt())
+            carUiController.statusBarController.hideAppHeader()
+            carUiController.menuController.hideMenuButton()
+        } catch (_: Throwable) {}
         setContentView(R.layout.layout_tvbox_kokpit)
         val rootView = findViewById(android.R.id.content)
         controller = KokpitController(this, rootView)
