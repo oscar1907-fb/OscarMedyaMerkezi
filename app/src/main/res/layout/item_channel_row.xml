@@ -7,23 +7,36 @@
     android:gravity="center_vertical"
     android:paddingLeft="8dp"
     android:paddingRight="6dp"
-    android:paddingTop="7dp"
-    android:paddingBottom="7dp"
+    android:paddingTop="6dp"
+    android:paddingBottom="6dp"
     android:background="@drawable/bg_channel_item">
 
-    <!-- Renkli Kanal Rozeti -->
-    <TextView
-        android:id="@+id/txtChBadge"
-        android:layout_width="34dp"
-        android:layout_height="34dp"
-        android:gravity="center"
-        android:text="TV"
-        android:textSize="11sp"
-        android:textStyle="bold"
-        android:textColor="#FFFFFF"
-        android:layout_marginRight="8dp" />
+    <!-- Gerçek Kanal Logosu (Logo yoksa renkli harf rozeti görünür) -->
+    <FrameLayout
+        android:layout_width="38dp"
+        android:layout_height="38dp"
+        android:layout_marginRight="8dp">
 
-    <!-- Kanal Adı ve Liste Bilgisi -->
+        <TextView
+            android:id="@+id/txtChBadge"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:text="TV"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:textColor="#FFFFFF" />
+
+        <ImageView
+            android:id="@+id/imgChLogo"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="fitCenter"
+            android:padding="2dp"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <!-- Kanal Adı ve Kategori / Liste Bilgisi -->
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
@@ -45,7 +58,7 @@
             android:id="@+id/txtChSub"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Canlı Yayın"
+            android:text="Ulusal • Canlı TV"
             android:textSize="10sp"
             android:textColor="#64748B"
             android:singleLine="true"
