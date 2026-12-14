@@ -95,7 +95,6 @@
 
                             <Button android:id="@+id/btnExitFullscreen" android:layout_width="wrap_content" android:layout_height="36dp" android:layout_gravity="top|end" android:layout_margin="12dp" android:text="✕ Küçült" android:textSize="12sp" android:textColor="#FFFFFF" android:paddingLeft="12dp" android:paddingRight="12dp" android:background="@drawable/btn_3d_dark" android:visibility="gone" />
 
-                            <!-- TAM EKRAN BİLGİ & HIZLI ZAPPING PANELİ -->
                             <LinearLayout android:id="@+id/tvFullscreenHud" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom" android:layout_margin="14dp" android:orientation="vertical" android:padding="12dp" android:background="#E6111827" android:visibility="gone">
                                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginBottom="8dp">
                                     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
@@ -136,6 +135,65 @@
                         </HorizontalScrollView>
                         <Button android:id="@+id/btnCategoryFilter" android:layout_width="match_parent" android:layout_height="32dp" android:text="📂 Tüm Kategoriler ▾" android:textSize="11sp" android:textAllCaps="false" android:singleLine="true" android:ellipsize="end" android:paddingLeft="10dp" android:paddingRight="10dp" android:layout_marginBottom="5dp" />
                         <ListView android:id="@+id/listIptvChannels" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:divider="@android:color/transparent" android:dividerHeight="5dp" android:scrollbars="none" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- A2. AFİŞLİ SİNEMA / FİLMLER PANELİ -->
+                <FrameLayout android:id="@+id/panelFilms" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone">
+                    <LinearLayout android:id="@+id/filmBrowserLayout" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="8dp">
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="38dp" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginBottom="8dp">
+                            <EditText android:id="@+id/editFilmSearch" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.3" android:hint="🔍 Film ara..." android:textSize="12sp" android:paddingLeft="10dp" android:paddingRight="8dp" android:singleLine="true" android:layout_marginRight="4dp" />
+                            <Button android:id="@+id/btnFilmSearchKb" android:layout_width="36dp" android:layout_height="match_parent" android:text="⌨" android:textSize="13sp" android:padding="0dp" android:layout_marginRight="6dp" />
+                            <Button android:id="@+id/btnFilmCategory" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="🎬 Tüm Türler ▾" android:textSize="11sp" android:textAllCaps="false" android:singleLine="true" android:ellipsize="end" android:paddingLeft="10dp" android:paddingRight="10dp" android:layout_marginRight="6dp" />
+                            <Button android:id="@+id/btnFilmRefresh" android:layout_width="wrap_content" android:layout_height="match_parent" android:text="↻ Yenile" android:textSize="11sp" android:textAllCaps="false" android:textColor="#FFFFFF" android:paddingLeft="10dp" android:paddingRight="10dp" />
+                        </LinearLayout>
+                        <TextView android:id="@+id/txtFilmStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Filmler yükleniyor..." android:textSize="12sp" android:paddingBottom="6dp" android:visibility="gone" />
+                        <GridView
+                            android:id="@+id/gridFilms"
+                            android:layout_width="match_parent"
+                            android:layout_height="0dp"
+                            android:layout_weight="1"
+                            android:numColumns="auto_fit"
+                            android:columnWidth="132dp"
+                            android:stretchMode="columnWidth"
+                            android:horizontalSpacing="8dp"
+                            android:verticalSpacing="10dp"
+                            android:scrollbars="none" />
+                    </LinearLayout>
+
+                    <!-- TAM EKRAN FİLM OYNATICI -->
+                    <FrameLayout android:id="@+id/filmPlayerContainer" android:layout_width="match_parent" android:layout_height="match_parent" android:background="#000000" android:visibility="gone">
+                        <androidx.media3.ui.PlayerView android:id="@+id/filmPlayerView" android:layout_width="match_parent" android:layout_height="match_parent" />
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="top" android:orientation="horizontal" android:gravity="center_vertical" android:padding="10dp" android:background="#99000000">
+                            <TextView android:id="@+id/txtFilmPlayingTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Film Adı" android:textSize="14sp" android:textStyle="bold" android:textColor="#FFFFFF" android:singleLine="true" android:ellipsize="end" android:layout_marginRight="8dp" />
+                            <Button android:id="@+id/btnCloseFilmPlayer" android:layout_width="wrap_content" android:layout_height="34dp" android:text="✕ Listeye Dön" android:textSize="11sp" android:textAllCaps="false" android:textColor="#FFFFFF" android:paddingLeft="12dp" android:paddingRight="12dp" android:background="@drawable/btn_3d_dark" />
+                        </LinearLayout>
+                    </FrameLayout>
+                </FrameLayout>
+
+                <!-- A3. RADYO PANELİ -->
+                <LinearLayout android:id="@+id/panelRadio" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:padding="10dp" android:visibility="gone">
+                    <LinearLayout android:id="@+id/radioNowCard" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:padding="16dp" android:layout_marginRight="10dp">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="📻" android:textSize="54sp" android:layout_marginBottom="8dp" />
+                        <TextView android:id="@+id/txtRadioNowName" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Bir Radyo Seçin" android:textSize="20sp" android:textStyle="bold" android:gravity="center" android:maxLines="2" android:ellipsize="end" android:layout_marginBottom="4dp" />
+                        <TextView android:id="@+id/txtRadioNowGroup" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="30+ Canlı Türk Radyosu" android:textSize="13sp" android:gravity="center" android:layout_marginBottom="10dp" />
+                        <TextView android:id="@+id/txtRadioStatus" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="● Hazır" android:textSize="12sp" android:textStyle="bold" android:paddingLeft="12dp" android:paddingRight="12dp" android:paddingTop="4dp" android:paddingBottom="4dp" android:layout_marginBottom="18dp" />
+
+                        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center">
+                            <Button android:id="@+id/btnRadioPrev" android:layout_width="50dp" android:layout_height="46dp" android:text="⏮" android:textSize="18sp" android:padding="0dp" android:layout_marginRight="10dp" />
+                            <Button android:id="@+id/btnRadioPlayPause" android:layout_width="64dp" android:layout_height="52dp" android:text="▶" android:textSize="20sp" android:textColor="#FFFFFF" android:padding="0dp" android:layout_marginRight="10dp" />
+                            <Button android:id="@+id/btnRadioNext" android:layout_width="50dp" android:layout_height="46dp" android:text="⏭" android:textSize="18sp" android:padding="0dp" android:layout_marginRight="10dp" />
+                            <Button android:id="@+id/btnRadioFav" android:layout_width="46dp" android:layout_height="46dp" android:text="☆" android:textSize="20sp" android:padding="0dp" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <LinearLayout android:layout_width="255dp" android:layout_height="match_parent" android:orientation="vertical">
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="36dp" android:orientation="horizontal" android:layout_marginBottom="5dp">
+                            <EditText android:id="@+id/editRadioSearch" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:hint="🔍 Radyo ara..." android:textSize="12sp" android:paddingLeft="10dp" android:paddingRight="8dp" android:singleLine="true" android:layout_marginRight="4dp" />
+                            <Button android:id="@+id/btnRadioSearchKb" android:layout_width="36dp" android:layout_height="match_parent" android:text="⌨" android:textSize="13sp" android:padding="0dp" />
+                        </LinearLayout>
+                        <Button android:id="@+id/btnRadioCategory" android:layout_width="match_parent" android:layout_height="34dp" android:text="📂 Tüm İstasyonlar ▾" android:textSize="11sp" android:textAllCaps="false" android:layout_marginBottom="6dp" />
+                        <ListView android:id="@+id/listRadioStations" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:divider="@android:color/transparent" android:dividerHeight="5dp" android:scrollbars="none" />
                     </LinearLayout>
                 </LinearLayout>
 
@@ -335,6 +393,13 @@
                                 <Button android:id="@+id/btnSetOrientLand" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="📱 Yatay" android:textSize="11sp" android:textAllCaps="false" android:layout_marginRight="4dp" />
                                 <Button android:id="@+id/btnSetOrientPort" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="📱 Dikey" android:textSize="11sp" android:textAllCaps="false" />
                             </LinearLayout>
+
+                            <TextView android:id="@+id/txtFilmM3uLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="🎬 Sinema / Film M3U Listesi:" android:textStyle="bold" android:layout_marginBottom="6dp" />
+                            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginBottom="12dp">
+                                <EditText android:id="@+id/editFilmM3uUrl" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:hint="https://.../sinema.m3u" android:textSize="11sp" android:inputType="textUri" android:padding="9dp" android:singleLine="true" />
+                                <Button android:id="@+id/btnSaveFilmM3u" android:layout_width="wrap_content" android:layout_height="40dp" android:text="Kaydet" android:textSize="11sp" android:textAllCaps="false" android:textColor="#FFFFFF" android:paddingLeft="12dp" android:paddingRight="12dp" android:layout_marginLeft="6dp" />
+                            </LinearLayout>
+
                             <Button android:id="@+id/btnGoogleSignIn" android:layout_width="match_parent" android:layout_height="42dp" android:text="👤 Gmail ile YouTube &amp; Chrome Oturumunu Yenile" android:textAllCaps="false" android:textColor="#FFFFFF" android:layout_marginBottom="12dp" />
 
                             <LinearLayout android:id="@+id/adminKokpitConfigBox" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginBottom="12dp" android:visibility="gone">
