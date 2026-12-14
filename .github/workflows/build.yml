@@ -30,11 +30,18 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Debug APK Derle
-        run: gradle assembleDebug --stacktrace
+      - name: Debug APK ve Android 15 Kurulum APK Derle
+        run: |
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace
+          mkdir -p kurulum/src/main/assets
+          cp app/build/outputs/apk/debug/app-debug.apk kurulum/src/main/assets/app.apk
+          ./gradlew :kurulum:assembleDebug --no-daemon --stacktrace
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/AracMedya.apk
+          cp kurulum/build/outputs/apk/debug/kurulum-debug.apk dist/AracMedya-Kurulum.apk
 
-      - name: APK Dosyasını İndirilebilir Yap
+      - name: APK Dosyalarını İndirilebilir Yap
         uses: actions/upload-artifact@v4
         with:
-          name: AracMedya-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: AracMedya-APK-Paketi
+          path: dist/*.apk
