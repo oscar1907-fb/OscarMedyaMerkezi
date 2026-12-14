@@ -55,6 +55,28 @@ object AppIcons {
                 c.drawRoundRect(RectF(w * 0.24f, h * 0.30f, w * 0.46f, h * 0.43f), w * 0.04f, w * 0.04f, p)
                 drawCenteredText(c, "HD", w * 0.35f, h * 0.40f, w * 0.11f, Color.WHITE)
             }
+            "films" -> {
+                drawGradRect(c, bgRect, r, 0xFF7C3AED.toInt(), 0xFF4338CA.toInt())
+                p.color = Color.WHITE
+                c.drawRoundRect(RectF(w * 0.18f, h * 0.36f, w * 0.82f, h * 0.78f), w * 0.08f, w * 0.08f, p)
+                c.drawRoundRect(RectF(w * 0.18f, h * 0.22f, w * 0.82f, h * 0.33f), w * 0.05f, w * 0.05f, p)
+                p.color = 0xFF7C3AED.toInt()
+                val play = Path().apply {
+                    moveTo(w * 0.43f, h * 0.46f); lineTo(w * 0.63f, h * 0.57f); lineTo(w * 0.43f, h * 0.68f); close()
+                }
+                c.drawPath(play, p)
+            }
+            "radio" -> {
+                drawGradRect(c, bgRect, r, 0xFF0EA5E9.toInt(), 0xFF0369A1.toInt())
+                p.color = Color.WHITE; p.style = Paint.Style.STROKE; p.strokeWidth = w * 0.06f
+                c.drawLine(w * 0.28f, h * 0.34f, w * 0.68f, h * 0.18f, p)
+                p.style = Paint.Style.FILL
+                c.drawRoundRect(RectF(w * 0.18f, h * 0.34f, w * 0.82f, h * 0.78f), w * 0.10f, w * 0.10f, p)
+                p.color = 0xFF0284C7.toInt()
+                c.drawCircle(w * 0.36f, h * 0.58f, w * 0.10f, p)
+                c.drawRoundRect(RectF(w * 0.54f, h * 0.46f, w * 0.74f, h * 0.53f), w * 0.03f, w * 0.03f, p)
+                c.drawRoundRect(RectF(w * 0.54f, h * 0.60f, w * 0.74f, h * 0.67f), w * 0.03f, w * 0.03f, p)
+            }
             "netflix" -> {
                 drawGradRect(c, bgRect, r, 0xFF1F1F1F.toInt(), 0xFF0A0A0A.toInt())
                 p.color = 0xFFB91C1C.toInt()
