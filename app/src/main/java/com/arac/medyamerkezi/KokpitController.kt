@@ -29,6 +29,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
 import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -263,6 +264,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     private val btnFilterUnused = rootView.findViewById(R.id.btnFilterUnused) as Button
     private val btnFilterExpired = rootView.findViewById(R.id.btnFilterExpired) as Button
     private val btnFilterRevoked = rootView.findViewById(R.id.btnFilterRevoked) as Button
+    private val btnFilterDeleted = rootView.findViewById(R.id.btnFilterDeleted) as Button
     private val editAdminSearch = rootView.findViewById(R.id.editAdminSearch) as EditText
     private val btnAdminSearchKb = rootView.findViewById(R.id.btnAdminSearchKb) as Button
     private val adminKeysContainer = rootView.findViewById(R.id.adminKeysContainer) as LinearLayout
@@ -275,15 +277,21 @@ class KokpitController(private val context: Context, private val rootView: View)
     private val statCardUnused = rootView.findViewById(R.id.statCardUnused) as LinearLayout
     private val statCardExpired = rootView.findViewById(R.id.statCardExpired) as LinearLayout
     private val statCardRevoked = rootView.findViewById(R.id.statCardRevoked) as LinearLayout
+    private val statCardDeleted = rootView.findViewById(R.id.statCardDeleted) as LinearLayout
     private val txtStatTotal = rootView.findViewById(R.id.txtStatTotal) as TextView
     private val txtStatActive = rootView.findViewById(R.id.txtStatActive) as TextView
     private val txtStatUnused = rootView.findViewById(R.id.txtStatUnused) as TextView
     private val txtStatExpired = rootView.findViewById(R.id.txtStatExpired) as TextView
     private val txtStatRevoked = rootView.findViewById(R.id.txtStatRevoked) as TextView
+    private val txtStatDeleted = rootView.findViewById(R.id.txtStatDeleted) as TextView
 
-    // Genel Ayarlar
+    // Genel Ayarlar & Sürüm Güncelleme
     private val secGeneral = rootView.findViewById(R.id.secGeneral) as ScrollView
     private val secGeneralBox = rootView.findViewById(R.id.secGeneralBox) as LinearLayout
+    private val updateCardBox = rootView.findViewById(R.id.updateCardBox) as LinearLayout
+    private val txtUpdateVersionInfo = rootView.findViewById(R.id.txtUpdateVersionInfo) as TextView
+    private val txtUpdateStatus = rootView.findViewById(R.id.txtUpdateStatus) as TextView
+    private val btnCheckUpdate = rootView.findViewById(R.id.btnCheckUpdate) as Button
     private val txtOrientLabel = rootView.findViewById(R.id.txtOrientLabel) as TextView
     private val btnSetOrientAuto = rootView.findViewById(R.id.btnSetOrientAuto) as Button
     private val btnSetOrientLand = rootView.findViewById(R.id.btnSetOrientLand) as Button
@@ -464,12 +472,33 @@ class KokpitController(private val context: Context, private val rootView: View)
 
         loadProfileState()
         applyTheme()
+        refreshVersionUi()
         mainHandler.post(tickerRunnable)
         checkAuthAndStart()
 
         licenseManager.syncRemoteAppName { _ ->
-            mainHandler.post { refreshAppNameUi() }
+            mainHandler.post {
+                refreshAppNameUi()
+                updateLicenseIndicators()
+            }
         }
+
+        // Açılışta arka planda yeni sürüm kontrolü yap ve varsa uyarı penceresi göster
+        mainHandler.postDelayed({
+            UpdateManager.checkForUpdate(
+                context = context,
+                manualCheck = false,
+                isPhoneDevice = isPhoneDevice
+            ) { statusText ->
+                txtUpdateStatus.text = statusText
+            }
+        }, 2500)
+    }
+
+    private fun refreshVersionUi() {
+        val vName = UpdateManager.getCurrentVersionName(context)
+        val vCode = UpdateManager.getCurrentVersionCode(context)
+        txtUpdateVersionInfo.text = "🚀 Mevcut Sürüm: v$vName (Yapı #$vCode)"
     }
 
     private fun setupTvGestures() {
@@ -609,8 +638,8 @@ class KokpitController(private val context: Context, private val rootView: View)
         panelAuthGate.visibility = View.VISIBLE
         if (isLockMode) {
             val mail = licenseManager.getLoggedInEmail() ?: ""
-            txtGateTitle.text = "🔒 Deneme Süresi Doldu"
-            txtGateSubtitle.text = "$mail hesabı için 24 saatlik deneme tamamlandı. Yönetici lisans anahtarını girin."
+            txtGateTitle.text = "🔒 Lisans / Deneme Süresi Doldu"
+            txtGateSubtitle.text = "$mail hesabı için aktif lisans bulunamadı veya iptal edildi. Geçerli bir lisans anahtarı girin."
             txtGateDeviceId.text = "Cihaz Kimliği: ${licenseManager.getDeviceId()}"
             gateLoginSection.visibility = View.GONE
             gateLockSection.visibility = View.VISIBLE
@@ -637,13 +666,19 @@ class KokpitController(private val context: Context, private val rootView: View)
         }
         txtHomeLicenseBadge.text = when {
             status.isAdmin -> "🛡 Yönetici"
-            status.isLicensed -> "✓ ${status.planLabel}"
+            status.isLicensed && status.isUnlimited -> "✓ Sınırsız"
+            status.isLicensed -> "⏳ ${licenseManager.formatLicenseCountdown(status.remainingLicenseMs)}"
             else -> "⏳ ${licenseManager.formatCountdown(status.remainingTrialMs)}"
         }
         if (panelSettings.visibility == View.VISIBLE && secLicense.visibility == View.VISIBLE) {
             txtLicStatusTitle.text = status.planLabel
             txtLicDeviceId.text = "Cihaz Kimliği: ${status.deviceId}"
-            txtLicCountdown.text = if (status.isAdmin || status.isLicensed) "AKTİF" else licenseManager.formatCountdown(status.remainingTrialMs)
+            txtLicCountdown.text = when {
+                status.isAdmin -> "YÖNETİCİ"
+                status.isLicensed && status.isUnlimited -> "SINIRSIZ AKTİF"
+                status.isLicensed -> licenseManager.formatLicenseCountdown(status.remainingLicenseMs)
+                else -> licenseManager.formatCountdown(status.remainingTrialMs)
+            }
         }
     }
 
@@ -665,7 +700,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         cm.setAcceptCookie(true)
         cm.setAcceptThirdPartyCookies(webView, true)
 
-    webView.webViewClient = object : WebViewClient() {
+        webView.webViewClient = object : WebViewClient() {
             private fun isAllowedWebUrl(u: String?): Boolean {
                 val l = u?.lowercase(Locale.ROOT) ?: return false
                 return l.startsWith("http://") || l.startsWith("https://") ||
@@ -673,7 +708,7 @@ class KokpitController(private val context: Context, private val rootView: View)
                     l.startsWith("blob:") || l.startsWith("javascript:")
             }
 
-            override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 return !isAllowedWebUrl(request?.url?.toString())
             }
 
@@ -1105,6 +1140,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         btnFilterUnused.setOnClickListener { adminFilterStatus = "UNUSED"; adminCurrentPage = 1; renderAdminKeys() }
         btnFilterExpired.setOnClickListener { adminFilterStatus = "EXPIRED"; adminCurrentPage = 1; renderAdminKeys() }
         btnFilterRevoked.setOnClickListener { adminFilterStatus = "REVOKED"; adminCurrentPage = 1; renderAdminKeys() }
+        btnFilterDeleted.setOnClickListener { adminFilterStatus = "DELETED"; adminCurrentPage = 1; renderAdminKeys() }
         btnAdminSearchKb.setOnClickListener { carKeyboard.showForEditText(editAdminSearch) }
         editAdminSearch.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -1116,6 +1152,15 @@ class KokpitController(private val context: Context, private val rootView: View)
         btnAdminPrevPage.setOnClickListener { if (adminCurrentPage > 1) { adminCurrentPage--; renderAdminKeys() } }
         btnAdminNextPage.setOnClickListener { adminCurrentPage++; renderAdminKeys() }
 
+        btnCheckUpdate.setOnClickListener {
+            UpdateManager.checkForUpdate(
+                context = context,
+                manualCheck = true,
+                isPhoneDevice = isPhoneDevice
+            ) { statusText ->
+                txtUpdateStatus.text = statusText
+            }
+        }
         btnSetOrientAuto.setOnClickListener { saveAndApplyOrientation("auto") }
         btnSetOrientLand.setOnClickListener { saveAndApplyOrientation("landscape") }
         btnSetOrientPort.setOnClickListener { saveAndApplyOrientation("portrait") }
@@ -1404,6 +1449,13 @@ class KokpitController(private val context: Context, private val rootView: View)
         btnAdminGenerateKey.background = ThemeEngine.accentButton3D(context, pack, 10f)
         styleCardBtn(btnAdminRefresh, pack); styleCardBtn(btnAdminSearchKb, pack)
         styleCardBtn(btnAdminPrevPage, pack); styleCardBtn(btnAdminNextPage, pack)
+
+        // Güncelleme Kartı Stilleri
+        updateCardBox.background = ThemeEngine.roundedBox(context, pack.inputBg, pack.accent, 12f)
+        txtUpdateVersionInfo.setTextColor(pack.textPrimary)
+        txtUpdateStatus.setTextColor(pack.textSecondary)
+        btnCheckUpdate.background = ThemeEngine.accentButton3D(context, pack, 10f)
+
         btnSaveFilmM3u.background = ThemeEngine.accentButton3D(context, pack, 10f)
         btnGoogleSignIn.background = ThemeEngine.accentButton3D(context, pack, 10f)
         btnSaveGlobalAppName.background = ThemeEngine.accentButton3D(context, pack, 10f)
@@ -1418,7 +1470,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         adminPanelBox.background = ThemeEngine.card3D(context, pack, 14f)
         secGeneralBox.background = ThemeEngine.card3D(context, pack, 14f)
 
-        for (sc in listOf(statCardTotal, statCardActive, statCardUnused, statCardExpired, statCardRevoked)) {
+        for (sc in listOf(statCardTotal, statCardActive, statCardUnused, statCardExpired, statCardRevoked, statCardDeleted)) {
             sc.background = ThemeEngine.roundedBox(context, pack.inputBg, pack.cardBorder, 10f)
         }
         txtStatTotal.setTextColor(pack.textPrimary)
@@ -2625,6 +2677,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     private fun showSettingsPanel(initialTab: Int) {
         stopAllBackgroundMedia()
         animateSmoothEntry(panelSettings)
+        refreshVersionUi()
         editFilmM3uUrl.setText(getProfilePrefs().getString("film_m3u_url", RadioCatalog.DEFAULT_FILM_M3U_URL))
         editKokpitUrl.setText(getProfilePrefs().getString("kokpit_url", "https://veloce-auto.ai.studio"))
         val mail = licenseManager.getLoggedInEmail() ?: ""
@@ -2677,11 +2730,14 @@ class KokpitController(private val context: Context, private val rootView: View)
         val pack = currentPack()
         val allList = licenseManager.getAdminGeneratedLicenses()
 
-        var activeCnt = 0; var unusedCnt = 0; var expiredCnt = 0; var revokedCnt = 0
+        var activeCnt = 0; var unusedCnt = 0; var expiredCnt = 0; var revokedCnt = 0; var deletedCnt = 0
         for (it in allList) {
             when (licenseManager.getEffectiveStatus(it)) {
-                "ACTIVE" -> activeCnt++; "UNUSED" -> unusedCnt++
-                "EXPIRED" -> expiredCnt++; "REVOKED" -> revokedCnt++
+                "ACTIVE" -> activeCnt++
+                "UNUSED" -> unusedCnt++
+                "EXPIRED" -> expiredCnt++
+                "REVOKED" -> revokedCnt++
+                "DELETED" -> deletedCnt++
             }
         }
         txtStatTotal.text = allList.size.toString()
@@ -2689,6 +2745,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         txtStatUnused.text = unusedCnt.toString()
         txtStatExpired.text = expiredCnt.toString()
         txtStatRevoked.text = revokedCnt.toString()
+        txtStatDeleted.text = deletedCnt.toString()
 
         for ((b, sz) in listOf(btnPageSize20 to 20, btnPageSize30 to 30, btnPageSize50 to 50, btnPageSize100 to 100)) {
             if (sz == adminPageSize) { b.background = ThemeEngine.accentButton3D(context, pack, 8f); b.setTextColor(0xFFFFFFFF.toInt()) }
@@ -2696,7 +2753,8 @@ class KokpitController(private val context: Context, private val rootView: View)
         }
         for ((b, st) in listOf(
             btnFilterAll to "ALL", btnFilterActive to "ACTIVE",
-            btnFilterUnused to "UNUSED", btnFilterExpired to "EXPIRED", btnFilterRevoked to "REVOKED"
+            btnFilterUnused to "UNUSED", btnFilterExpired to "EXPIRED",
+            btnFilterRevoked to "REVOKED", btnFilterDeleted to "DELETED"
         )) {
             if (st == adminFilterStatus) { b.background = ThemeEngine.accentButton3D(context, pack, 8f); b.setTextColor(0xFFFFFFFF.toInt()) }
             else styleCardBtn(b, pack)
@@ -2748,6 +2806,7 @@ class KokpitController(private val context: Context, private val rootView: View)
                 "ACTIVE" -> "Aktif" to 0xFF10B981.toInt()
                 "EXPIRED" -> "Süresi Dolmuş" to 0xFFF59E0B.toInt()
                 "REVOKED" -> "İptal" to 0xFFEF4444.toInt()
+                "DELETED" -> "Silinen" to 0xFFA855F7.toInt()
                 else -> "Boşta" to 0xFF38BDF8.toInt()
             }
             val planText = when (item.planCode) { "UNL1" -> "SINIRSIZ"; "YR01" -> "SENELİK"; else -> "AYLIK" }
@@ -2756,6 +2815,7 @@ class KokpitController(private val context: Context, private val rootView: View)
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 setPadding(14, 10, 12, 10)
                 background = ThemeEngine.roundedBox(context, pack.inputBg, pack.cardBorder, 10f)
+                alpha = if (eff == "DELETED") 0.78f else 1f
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply { bottomMargin = (7 * density).toInt() }
@@ -2774,7 +2834,8 @@ class KokpitController(private val context: Context, private val rootView: View)
                 text = "${item.targetEmail}$notePart"; textSize = 11f; setTextColor(pack.textPrimary)
             })
             infoBox.addView(TextView(context).apply {
-                text = "Üretim: ${licenseManager.formatDate(item.createdAt)}  |  Bitiş: ${licenseManager.formatExpiry(item)}"
+                val extra = if (eff == "DELETED" && item.deletedAt > 0L) "  |  Silindi: ${licenseManager.formatDate(item.deletedAt)}" else ""
+                text = "Üretim: ${licenseManager.formatDate(item.createdAt)}  |  Bitiş: ${licenseManager.formatExpiry(item)}$extra"
                 textSize = 10f; setTextColor(pack.textSecondary)
             })
 
@@ -2793,12 +2854,16 @@ class KokpitController(private val context: Context, private val rootView: View)
                 background = ThemeEngine.card3D(context, pack, 8f); setTextColor(0xFFF59E0B.toInt())
                 setPadding(10, 0, 10, 0)
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, btnH).apply { rightMargin = 5 }
-                visibility = if (eff == "REVOKED") View.GONE else View.VISIBLE
+                visibility = if (eff == "REVOKED" || eff == "DELETED") View.GONE else View.VISIBLE
                 setOnClickListener {
                     AlertDialog.Builder(context)
                         .setTitle("Lisansı İptal Et")
-                        .setMessage("${item.targetEmail} için üretilen ${item.key} anahtarını iptal etmek istiyor musunuz?")
-                        .setPositiveButton("Evet, İptal Et") { _, _ -> licenseManager.revokeLicense(item.key); renderAdminKeys() }
+                        .setMessage("${item.targetEmail} için üretilen ${item.key} anahtarını iptal etmek istiyor musunuz? Aktif oturum anında sonlanır ve anahtar tekrar kullanılamaz.")
+                        .setPositiveButton("Evet, İptal Et") { _, _ ->
+                            licenseManager.revokeLicense(item.key)
+                            renderAdminKeys()
+                            Toast.makeText(context, "Lisans iptal edildi ve kara listeye alındı.", Toast.LENGTH_SHORT).show()
+                        }
                         .setNegativeButton("Vazgeç", null)
                         .show()
                 }
@@ -2808,13 +2873,15 @@ class KokpitController(private val context: Context, private val rootView: View)
                 background = ThemeEngine.roundedBox(context, 0xFFDC2626.toInt(), 0xFF991B1B.toInt(), 8f)
                 setTextColor(0xFFFFFFFF.toInt()); setPadding(0, 0, 0, 0)
                 layoutParams = LinearLayout.LayoutParams(btnH, btnH)
+                visibility = if (eff == "DELETED") View.GONE else View.VISIBLE
                 setOnClickListener {
                     AlertDialog.Builder(context)
-                        .setTitle("Lisans Kaydını Sil")
-                        .setMessage("#$rowNo (${item.targetEmail} - ${item.key}) kaydını kalıcı olarak silmek istediğinize emin misiniz?")
+                        .setTitle("Lisansı Sil ve Engelle")
+                        .setMessage("#$rowNo (${item.targetEmail} - ${item.key}) lisansını silmek istiyor musunuz?\n\nKayıt 'Silinen' listesine taşınır, kullanıcının erişimi anında kesilir ve bu anahtar bir daha kullanılamaz.")
                         .setPositiveButton("Evet, Sil") { _, _ ->
-                            licenseManager.deleteLicense(item.key); renderAdminKeys()
-                            Toast.makeText(context, "Kayıt silindi.", Toast.LENGTH_SHORT).show()
+                            licenseManager.deleteLicense(item.key)
+                            renderAdminKeys()
+                            Toast.makeText(context, "Lisans silindi, kullanıcı erişimi kesildi ve anahtar engellendi.", Toast.LENGTH_LONG).show()
                         }
                         .setNegativeButton("İptal", null)
                         .show()
