@@ -30,12 +30,12 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Debug APK ve Android 15 Kurulum APK Derle
+     - name: Debug APK ve Android 15 Kurulum APK Derle
         run: |
-          ./gradlew :app:assembleDebug --no-daemon --stacktrace
+          gradle :app:assembleDebug --no-daemon --stacktrace
           mkdir -p kurulum/src/main/assets
           cp app/build/outputs/apk/debug/app-debug.apk kurulum/src/main/assets/app.apk
-          ./gradlew :kurulum:assembleDebug --no-daemon --stacktrace
+          gradle :kurulum:assembleDebug --no-daemon --stacktrace
           mkdir -p dist
           cp app/build/outputs/apk/debug/app-debug.apk dist/AracMedya.apk
           cp kurulum/build/outputs/apk/debug/kurulum-debug.apk dist/AracMedya-Kurulum.apk
