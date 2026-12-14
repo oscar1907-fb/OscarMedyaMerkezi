@@ -5,6 +5,9 @@ on:
     branches: [ "main" ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -45,3 +48,13 @@ jobs:
         with:
           name: AracMedya-APK-Paketi
           path: dist/*.apk
+
+      - name: GitHub Release Yayınla
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Araç Medya v1.0.${{ github.run_number }}
+          make_latest: true
+          files: |
+            dist/AracMedya-Kurulum.apk
+            dist/AracMedya.apk
