@@ -72,25 +72,45 @@
             <!-- SAĞ İÇERİK ALANI -->
             <FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1">
 
-                <!-- A. CANLI TV / IPTV PANELİ -->
+                <!-- A. PRO CANLI TV / IPTV PANELİ -->
                 <LinearLayout android:id="@+id/panelTv" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:padding="8dp">
                     <LinearLayout android:id="@+id/tvPlayerColumn" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:layout_marginRight="8dp">
                         <LinearLayout android:id="@+id/tvTopBar" android:layout_width="match_parent" android:layout_height="36dp" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginBottom="5dp">
                             <TextView android:id="@+id/txtNowPlaying" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="🔴 CANLI • Kanal Seçin" android:textSize="13sp" android:textStyle="bold" android:singleLine="true" android:ellipsize="end" />
-                            <Button android:id="@+id/btnFavCurrent" android:layout_width="36dp" android:layout_height="32dp" android:text="☆" android:textSize="16sp" android:gravity="center" android:padding="0dp" android:layout_marginRight="5dp" />
-                            <Button android:id="@+id/btnResizeMode" android:layout_width="wrap_content" android:layout_height="32dp" android:text="📐 Sığdır" android:textSize="11sp" android:textAllCaps="false" android:paddingLeft="9dp" android:paddingRight="9dp" android:layout_marginRight="5dp" />
-                            <Button android:id="@+id/btnQuickAddIptv" android:layout_width="wrap_content" android:layout_height="32dp" android:text="+ M3U" android:textSize="11sp" android:textColor="#FFFFFF" android:paddingLeft="9dp" android:paddingRight="9dp" />
+                            <Button android:id="@+id/btnFavCurrent" android:layout_width="34dp" android:layout_height="32dp" android:text="☆" android:textSize="16sp" android:gravity="center" android:padding="0dp" android:layout_marginRight="4dp" />
+                            <Button android:id="@+id/btnQualityMode" android:layout_width="wrap_content" android:layout_height="32dp" android:text="⚙ Oto" android:textSize="10sp" android:textAllCaps="false" android:paddingLeft="8dp" android:paddingRight="8dp" android:layout_marginRight="4dp" />
+                            <Button android:id="@+id/btnResizeMode" android:layout_width="wrap_content" android:layout_height="32dp" android:text="📐 Sığdır" android:textSize="10sp" android:textAllCaps="false" android:paddingLeft="8dp" android:paddingRight="8dp" android:layout_marginRight="4dp" />
+                            <Button android:id="@+id/btnQuickAddIptv" android:layout_width="wrap_content" android:layout_height="32dp" android:text="+ M3U" android:textSize="10sp" android:textColor="#FFFFFF" android:paddingLeft="8dp" android:paddingRight="8dp" />
                         </LinearLayout>
 
                         <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="#000000">
                             <androidx.media3.ui.PlayerView android:id="@+id/playerView" android:layout_width="match_parent" android:layout_height="match_parent" />
-                            <LinearLayout android:id="@+id/tvZappingOverlay" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center" android:background="#D9090D16" android:visibility="gone">
-                                <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center" android:padding="18dp" android:background="@drawable/btn_3d_card_night">
-                                    <ProgressBar android:layout_width="36dp" android:layout_height="36dp" android:indeterminate="true" android:layout_marginBottom="8dp" />
-                                    <TextView android:id="@+id/txtZappingChannel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:text="Yayın akışı hazırlanıyor..." android:textSize="14sp" android:textStyle="bold" android:textColor="#FFFFFF" />
+
+                            <LinearLayout android:id="@+id/tvZappingOverlay" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center" android:background="#CC090D16" android:visibility="gone">
+                                <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center" android:padding="16dp" android:background="@drawable/btn_3d_card_night">
+                                    <ProgressBar android:layout_width="34dp" android:layout_height="34dp" android:indeterminate="true" android:layout_marginBottom="8dp" />
+                                    <TextView android:id="@+id/txtZappingChannel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:text="Yayın akışı hazırlanıyor..." android:textSize="13sp" android:textStyle="bold" android:textColor="#FFFFFF" />
                                 </LinearLayout>
                             </LinearLayout>
+
                             <Button android:id="@+id/btnExitFullscreen" android:layout_width="wrap_content" android:layout_height="36dp" android:layout_gravity="top|end" android:layout_margin="12dp" android:text="✕ Küçült" android:textSize="12sp" android:textColor="#FFFFFF" android:paddingLeft="12dp" android:paddingRight="12dp" android:background="@drawable/btn_3d_dark" android:visibility="gone" />
+
+                            <!-- TAM EKRAN BİLGİ & HIZLI ZAPPING PANELİ -->
+                            <LinearLayout android:id="@+id/tvFullscreenHud" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom" android:layout_margin="14dp" android:orientation="vertical" android:padding="12dp" android:background="#E6111827" android:visibility="gone">
+                                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginBottom="8dp">
+                                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                                        <TextView android:id="@+id/txtHudTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Kanal Adı" android:textSize="16sp" android:textStyle="bold" android:textColor="#FFFFFF" android:singleLine="true" android:ellipsize="end" />
+                                        <TextView android:id="@+id/txtHudMeta" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Ulusal • Yayında" android:textSize="11sp" android:textColor="#94A3B8" android:singleLine="true" />
+                                    </LinearLayout>
+                                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="⇅ Kaydır: Kanal Değiş" android:textSize="10sp" android:textColor="#38BDF8" />
+                                </LinearLayout>
+                                <LinearLayout android:layout_width="match_parent" android:layout_height="36dp" android:orientation="horizontal">
+                                    <Button android:id="@+id/btnHudPrev" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="◀ CH-" android:textSize="11sp" android:textAllCaps="false" android:layout_marginRight="4dp" />
+                                    <Button android:id="@+id/btnHudBackCh" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="↺ Önceki" android:textSize="11sp" android:textAllCaps="false" android:layout_marginRight="4dp" />
+                                    <Button android:id="@+id/btnHudFav" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="☆ Fav" android:textSize="11sp" android:textAllCaps="false" android:layout_marginRight="4dp" />
+                                    <Button android:id="@+id/btnHudNext" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="CH+ ▶" android:textSize="11sp" android:textAllCaps="false" />
+                                </LinearLayout>
+                            </LinearLayout>
                         </FrameLayout>
 
                         <LinearLayout android:id="@+id/playerBottomBar" android:layout_width="match_parent" android:layout_height="46dp" android:orientation="horizontal" android:gravity="center_vertical" android:paddingLeft="6dp" android:paddingRight="6dp" android:layout_marginTop="6dp">
@@ -106,14 +126,15 @@
                         </LinearLayout>
                     </LinearLayout>
 
-                    <LinearLayout android:id="@+id/channelListPanel" android:layout_width="225dp" android:layout_height="match_parent" android:orientation="vertical">
+                    <LinearLayout android:id="@+id/channelListPanel" android:layout_width="235dp" android:layout_height="match_parent" android:orientation="vertical">
                         <LinearLayout android:layout_width="match_parent" android:layout_height="36dp" android:orientation="horizontal" android:layout_marginBottom="5dp">
                             <EditText android:id="@+id/editChannelSearch" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:hint="🔍 Kanal ara..." android:textSize="12sp" android:paddingLeft="10dp" android:paddingRight="8dp" android:singleLine="true" android:layout_marginRight="4dp" />
                             <Button android:id="@+id/btnSearchKb" android:layout_width="36dp" android:layout_height="match_parent" android:text="⌨" android:textSize="13sp" android:padding="0dp" />
                         </LinearLayout>
-                        <HorizontalScrollView android:id="@+id/playlistScroll" android:layout_width="match_parent" android:layout_height="34dp" android:scrollbars="none" android:layout_marginBottom="5dp">
+                        <HorizontalScrollView android:id="@+id/playlistScroll" android:layout_width="match_parent" android:layout_height="32dp" android:scrollbars="none" android:layout_marginBottom="4dp">
                             <LinearLayout android:id="@+id/playlistChipsContainer" android:layout_width="wrap_content" android:layout_height="match_parent" android:orientation="horizontal" android:gravity="center_vertical" />
                         </HorizontalScrollView>
+                        <Button android:id="@+id/btnCategoryFilter" android:layout_width="match_parent" android:layout_height="32dp" android:text="📂 Tüm Kategoriler ▾" android:textSize="11sp" android:textAllCaps="false" android:singleLine="true" android:ellipsize="end" android:paddingLeft="10dp" android:paddingRight="10dp" android:layout_marginBottom="5dp" />
                         <ListView android:id="@+id/listIptvChannels" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:divider="@android:color/transparent" android:dividerHeight="5dp" android:scrollbars="none" />
                     </LinearLayout>
                 </LinearLayout>
@@ -333,7 +354,7 @@
                                 </LinearLayout>
                             </LinearLayout>
 
-                            <Button android:id="@+id/btnResetDefaults" android:layout_width="wrap_content" android:layout_height="40dp" android:text="🔄 Varsayılan 3 Türk TV Listesini Geri Yükle" android:textAllCaps="false" android:paddingLeft="14dp" android:paddingRight="14dp" />
+                            <Button android:id="@+id/btnResetDefaults" android:layout_width="wrap_content" android:layout_height="40dp" android:text="🔄 Varsayılan Türk TV Listelerini Geri Yükle" android:textAllCaps="false" android:paddingLeft="14dp" android:paddingRight="14dp" />
                         </LinearLayout>
                     </ScrollView>
                 </LinearLayout>
@@ -356,12 +377,10 @@
                 <Button android:id="@+id/btnGateWebKb" android:layout_width="wrap_content" android:layout_height="34dp" android:text="⌨ Klavye" android:textSize="11sp" android:textAllCaps="false" android:paddingLeft="10dp" android:paddingRight="10dp" />
             </LinearLayout>
 
-            <!-- Gerçek Google Oturum Açma WebView -->
             <LinearLayout android:id="@+id/gateLoginSection" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical">
                 <WebView android:id="@+id/gateAuthWebView" android:layout_width="match_parent" android:layout_height="match_parent" />
             </LinearLayout>
 
-            <!-- 24 Saat Süre Doldu / Lisans Kilit Bölümü -->
             <LinearLayout android:id="@+id/gateLockSection" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:padding="12dp" android:visibility="gone">
                 <TextView android:id="@+id/txtGateDeviceId" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Cihaz: CAR-0000-0000" android:textSize="13sp" android:gravity="center" android:layout_marginBottom="10dp" />
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginBottom="10dp">
