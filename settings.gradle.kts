@@ -14,4 +14,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "AracMedyaMerkezi"
-include(":app")
+include(":app", ":kurulum")
