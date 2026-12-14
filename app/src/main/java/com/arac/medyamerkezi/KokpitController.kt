@@ -665,7 +665,23 @@ class KokpitController(private val context: Context, private val rootView: View)
         cm.setAcceptCookie(true)
         cm.setAcceptThirdPartyCookies(webView, true)
 
-        webView.webViewClient = object : WebViewClient() {
+    webView.webViewClient = object : WebViewClient() {
+            private fun isAllowedWebUrl(u: String?): Boolean {
+                val l = u?.lowercase(Locale.ROOT) ?: return false
+                return l.startsWith("http://") || l.startsWith("https://") ||
+                    l.startsWith("about:") || l.startsWith("data:") ||
+                    l.startsWith("blob:") || l.startsWith("javascript:")
+            }
+
+            override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
+                return !isAllowedWebUrl(request?.url?.toString())
+            }
+
+            @Deprecated("Deprecated in Java")
+            override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
+                return !isAllowedWebUrl(url)
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 if (activeWebAppKey.isNotEmpty()) {
