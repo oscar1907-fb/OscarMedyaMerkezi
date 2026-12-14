@@ -30,7 +30,7 @@ jobs:
         with:
           gradle-version: '8.7'
 
-     - name: Debug APK ve Android 15 Kurulum APK Derle
+      - name: Debug APK ve Android 15 Kurulum APK Derle
         run: |
           gradle :app:assembleDebug --no-daemon --stacktrace
           mkdir -p kurulum/src/main/assets
