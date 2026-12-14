@@ -32,8 +32,9 @@ class LicenseManager(private val context: Context) {
         val planCode: String,
         val note: String,
         val createdAt: Long,
-        val expiresAt: Long,
-        var status: String // "UNUSED", "ACTIVE", "REVOKED"
+        var expiresAt: Long,
+        var status: String, // "UNUSED", "ACTIVE", "REVOKED", "DELETED"
+        var deletedAt: Long = 0L
     )
 
     data class AccessStatus(
@@ -42,7 +43,9 @@ class LicenseManager(private val context: Context) {
         val isLicensed: Boolean,
         val remainingTrialMs: Long,
         val planLabel: String,
-        val deviceId: String
+        val deviceId: String,
+        val remainingLicenseMs: Long = 0L,
+        val isUnlimited: Boolean = false
     )
 
     private fun globalPrefs() = context.getSharedPreferences("AracMedya_SecureGlobal", Context.MODE_PRIVATE)
@@ -80,7 +83,79 @@ class LicenseManager(private val context: Context) {
     private fun requireAdmin(): Boolean = isAdmin(getLoggedInEmail())
 
     // =========================================================
-    // MERKEZİ UYGULAMA ADI (YÖNETİCİ YETKİLİ + BULUT SENKRON)
+    // KARA LİSTE (İPTAL/SİLİNEN) VE KULLANILMIŞ ANAHTAR DEPOLARI
+    // =========================================================
+    private fun getStringSetFromJson(prefs: android.content.SharedPreferences, prefKey: String): MutableSet<String> {
+        val raw = prefs.getString(prefKey, null) ?: return LinkedHashSet()
+        val out = LinkedHashSet<String>()
+        try {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val v = arr.optString(i, "").trim().uppercase(Locale.ROOT)
+                if (v.isNotEmpty()) out.add(v)
+            }
+        } catch (_: Exception) {}
+        return out
+    }
+
+    private fun saveStringSetToJson(prefs: android.content.SharedPreferences, prefKey: String, set: Set<String>) {
+        val arr = JSONArray()
+        for (item in set) arr.put(item)
+        prefs.edit().putString(prefKey, arr.toString()).apply()
+    }
+
+    private fun addBlockedKey(key: String) {
+        val cleanKey = key.trim().uppercase(Locale.ROOT)
+        if (cleanKey.isEmpty()) return
+        val set = getStringSetFromJson(globalPrefs(), "blocked_license_keys")
+        set.add(cleanKey)
+        saveStringSetToJson(globalPrefs(), "blocked_license_keys", set)
+    }
+
+    private fun isKeyBlocked(key: String): Boolean {
+        val cleanKey = key.trim().uppercase(Locale.ROOT)
+        if (getStringSetFromJson(globalPrefs(), "blocked_license_keys").contains(cleanKey)) return true
+        val item = getAdminGeneratedLicenses().firstOrNull { it.key.equals(cleanKey, ignoreCase = true) }
+        return item != null && (item.status == "REVOKED" || item.status == "DELETED")
+    }
+
+    private fun markKeyConsumed(key: String, email: String) {
+        val cleanKey = key.trim().uppercase(Locale.ROOT)
+        val globalUsed = getStringSetFromJson(globalPrefs(), "used_license_keys")
+        globalUsed.add(cleanKey)
+        saveStringSetToJson(globalPrefs(), "used_license_keys", globalUsed)
+
+        val uPrefs = userPrefs(email)
+        val userUsed = getStringSetFromJson(uPrefs, "consumed_license_keys")
+        userUsed.add(cleanKey)
+        saveStringSetToJson(uPrefs, "consumed_license_keys", userUsed)
+    }
+
+    private fun isKeyAlreadyConsumed(key: String, email: String): Boolean {
+        val cleanKey = key.trim().uppercase(Locale.ROOT)
+        if (getStringSetFromJson(globalPrefs(), "used_license_keys").contains(cleanKey)) return true
+        if (getStringSetFromJson(userPrefs(email), "consumed_license_keys").contains(cleanKey)) return true
+        val item = getAdminGeneratedLicenses().firstOrNull { it.key.equals(cleanKey, ignoreCase = true) }
+        if (item != null && item.status != "UNUSED") return true
+        return false
+    }
+
+    private fun clearUserActiveLicense(email: String, onlyIfKeyMatches: String? = null) {
+        val clean = email.trim().lowercase(Locale.ROOT)
+        if (clean.isEmpty()) return
+        val prefs = userPrefs(clean)
+        val activeKey = prefs.getString("active_license_key", null)
+        if (onlyIfKeyMatches == null || activeKey.equals(onlyIfKeyMatches, ignoreCase = true)) {
+            prefs.edit()
+                .remove("active_license_key")
+                .remove("active_license_exp")
+                .remove("active_license_sig")
+                .apply()
+        }
+    }
+
+    // =========================================================
+    // MERKEZİ UYGULAMA ADI + BULUT KARA LİSTE SENKRONİZASYONU
     // =========================================================
     fun getAppName(): String {
         return globalPrefs().getString("global_app_name", "MEDIA CAR")?.takeIf { it.isNotBlank() } ?: "MEDIA CAR"
@@ -110,7 +185,8 @@ class LicenseManager(private val context: Context) {
         val targetUrl = getRemoteConfigUrl()
         Thread {
             try {
-                val conn = URL(targetUrl).openConnection() as HttpURLConnection
+                val sep = if (targetUrl.contains("?")) "&" else "?"
+                val conn = URL("$targetUrl${sep}t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection
                 conn.connectTimeout = 6000
                 conn.readTimeout = 6000
                 conn.setRequestProperty("Cache-Control", "no-cache")
@@ -121,6 +197,16 @@ class LicenseManager(private val context: Context) {
                     if (remoteName.isNotEmpty() && remoteName != getAppName()) {
                         globalPrefs().edit().putString("global_app_name", remoteName).apply()
                         onUpdated(remoteName)
+                    }
+                    // Bulut kara liste senkronizasyonu (uzaktan iptal/silme desteği)
+                    val blockedArr = json.optJSONArray("blockedKeys")
+                    if (blockedArr != null) {
+                        val set = getStringSetFromJson(globalPrefs(), "blocked_license_keys")
+                        for (i in 0 until blockedArr.length()) {
+                            val bk = blockedArr.optString(i, "").trim().uppercase(Locale.ROOT)
+                            if (bk.isNotEmpty()) set.add(bk)
+                        }
+                        saveStringSetToJson(globalPrefs(), "blocked_license_keys", set)
                     }
                 }
             } catch (_: Exception) {}
@@ -153,14 +239,14 @@ class LicenseManager(private val context: Context) {
                 OutputStreamWriter(conn.outputStream).use { it.write(payload.toString()) }
                 val ok = conn.responseCode in 200..302
                 onDone(ok, if (ok) "Uygulama adı buluta yayınlandı! Tüm cihazlarda güncellenecek." else "Bulut güncellemesi başarısız (Kod: ${conn.responseCode})")
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 onDone(false, "Bulut bağlantısı kurulamadı; sadece bu cihazda güncellendi.")
             }
         }.start()
     }
 
     // =========================================================
-    // LİSANS & DENEME KONTROLÜ
+    // LİSANS & DENEME KONTROLÜ (ANLIK İPTAL/SİLME + GERİ SAYIM)
     // =========================================================
     private fun ensureTrialStarted(email: String) {
         if (isAdmin(email)) return
@@ -178,29 +264,42 @@ class LicenseManager(private val context: Context) {
     fun checkAccess(email: String?): AccessStatus {
         val devId = getDeviceId()
         if (email.isNullOrBlank()) {
-            return AccessStatus(false, false, false, 0L, "Giriş Gerekli", devId)
+            return AccessStatus(false, false, false, 0L, "Giriş Gerekli", devId, 0L, false)
         }
         val clean = email.trim().lowercase(Locale.ROOT)
         if (isAdmin(clean)) {
-            return AccessStatus(true, true, true, 0L, "Yönetici (Sınırsız)", devId)
+            return AccessStatus(true, true, true, 0L, "Yönetici (Sınırsız)", devId, 0L, true)
         }
 
         val prefs = userPrefs(clean)
-
         val savedKey = prefs.getString("active_license_key", null)
         val savedExp = prefs.getLong("active_license_exp", 0L)
         val savedSig = prefs.getString("active_license_sig", null)
+
         if (!savedKey.isNullOrEmpty() && savedSig != null) {
-            val expectedSig = hmacHex("$clean|$savedKey|$savedExp|$devId", "ACT")
-            val validKey = verifyKeyForEmail(savedKey, clean)
-            if (savedSig == expectedSig && validKey != null) {
-                if (savedExp == 0L || System.currentTimeMillis() < savedExp) {
-                    val label = when (validKey) {
-                        "UNL1" -> "Sınırsız Lisans"
-                        "YR01" -> "Senelik Lisans"
-                        else -> "Aylık Lisans"
+            // 1. Silinen veya iptal edilen anahtarı anında geçersiz kıl ve kullanıcıyı düşür
+            if (isKeyBlocked(savedKey)) {
+                clearUserActiveLicense(clean)
+            } else {
+                val expectedSig = hmacHex("$clean|$savedKey|$savedExp|$devId", "ACT")
+                val validPlan = verifyKeyForEmail(savedKey, clean)
+                if (savedSig == expectedSig && validPlan != null) {
+                    val now = System.currentTimeMillis()
+                    if (savedExp == 0L) {
+                        return AccessStatus(true, false, true, 0L, "Sınırsız Lisans", devId, 0L, true)
+                    } else if (now < savedExp) {
+                        val rem = savedExp - now
+                        val label = when (validPlan) {
+                            "YR01" -> "Senelik Lisans"
+                            else -> "Aylık Lisans"
+                        }
+                        return AccessStatus(true, false, true, 0L, label, devId, rem, false)
+                    } else {
+                        // Süresi dolmuş lisansı temizle
+                        clearUserActiveLicense(clean)
                     }
-                    return AccessStatus(true, false, true, 0L, label, devId)
+                } else {
+                    clearUserActiveLicense(clean)
                 }
             }
         }
@@ -210,19 +309,20 @@ class LicenseManager(private val context: Context) {
         val trialSig = prefs.getString("trial_sig", "")
         val expectedTrialSig = hmacHex("$clean|$trialStart|$devId", "TRIAL")
         if (trialSig != expectedTrialSig || trialStart <= 0L) {
-            return AccessStatus(false, false, false, 0L, "Deneme Doğrulanamadı", devId)
+            return AccessStatus(false, false, false, 0L, "Deneme Doğrulanamadı", devId, 0L, false)
         }
 
         val elapsed = System.currentTimeMillis() - trialStart
         val remaining = TRIAL_DURATION_MS - elapsed
         return if (remaining > 0L && elapsed >= 0L) {
-            AccessStatus(true, false, false, remaining, "24 Saat Ücretsiz Deneme", devId)
+            AccessStatus(true, false, false, remaining, "24 Saat Ücretsiz Deneme", devId, 0L, false)
         } else {
-            AccessStatus(false, false, false, 0L, "Deneme Süresi Doldu", devId)
+            AccessStatus(false, false, false, 0L, "Lisans / Deneme Süresi Doldu", devId, 0L, false)
         }
     }
 
     fun getEffectiveStatus(item: GeneratedLicense): String {
+        if (item.status == "DELETED") return "DELETED"
         if (item.status == "REVOKED") return "REVOKED"
         if (item.expiresAt > 0L && System.currentTimeMillis() > item.expiresAt) return "EXPIRED"
         if (item.status == "ACTIVE") return "ACTIVE"
@@ -254,7 +354,7 @@ class LicenseManager(private val context: Context) {
             else -> 0L
         }
 
-        val item = GeneratedLicense(key, cleanMail, planCode, note.trim(), now, exp, "UNUSED")
+        val item = GeneratedLicense(key, cleanMail, planCode, note.trim(), now, exp, "UNUSED", 0L)
         val list = getAdminGeneratedLicenses().toMutableList()
         list.add(0, item)
         saveAdminGeneratedLicenses(list)
@@ -278,16 +378,27 @@ class LicenseManager(private val context: Context) {
         val cleanMail = email.trim().lowercase(Locale.ROOT)
         val key = rawKey.trim().uppercase(Locale.ROOT)
 
-        val adminList = getAdminGeneratedLicenses().toMutableList()
-        val found = adminList.firstOrNull { it.key == key }
-        if (found != null && found.status == "REVOKED") {
-            return Pair(false, "Bu lisans anahtarı yönetici tarafından iptal edilmiş.")
+        // 1. İptal edilmiş veya silinmiş anahtar kesinlikle kabul edilmez
+        if (isKeyBlocked(key)) {
+            return Pair(false, "Bu lisans anahtarı yönetici tarafından iptal edilmiş veya silinmiştir.")
         }
 
+        // 2. Daha önce kullanılmış anahtarın tekrar kullanılmasını engelle
+        if (isKeyAlreadyConsumed(key, cleanMail)) {
+            return Pair(false, "Bu lisans anahtarı daha önce kullanılmış! Aynı anahtar tekrar aktif edilemez.")
+        }
+
+        // 3. Kriptografik Gmail + Plan doğrulaması
         val planCode = verifyKeyForEmail(key, cleanMail)
             ?: return Pair(false, "Geçersiz anahtar veya bu Gmail ($cleanMail) ile uyuşmuyor.")
 
+        val adminList = getAdminGeneratedLicenses().toMutableList()
+        val found = adminList.firstOrNull { it.key.equals(key, ignoreCase = true) }
         val now = System.currentTimeMillis()
+        if (found != null && found.expiresAt > 0L && now >= found.expiresAt) {
+            return Pair(false, "Bu lisans anahtarının geçerlilik süresi dolmuştur.")
+        }
+
         val exp = when (planCode) {
             "MO01" -> now + 30L * 24 * 60 * 60 * 1000
             "YR01" -> now + 365L * 24 * 60 * 60 * 1000
@@ -302,8 +413,11 @@ class LicenseManager(private val context: Context) {
             .putString("active_license_sig", sig)
             .apply()
 
+        markKeyConsumed(key, cleanMail)
+
         if (found != null) {
             found.status = "ACTIVE"
+            found.expiresAt = exp
             saveAdminGeneratedLicenses(adminList)
         }
 
@@ -324,13 +438,14 @@ class LicenseManager(private val context: Context) {
                 val o = arr.getJSONObject(i)
                 result.add(
                     GeneratedLicense(
-                        o.getString("key"),
-                        o.getString("email"),
-                        o.getString("plan"),
-                        o.optString("note", ""),
-                        o.optLong("created", 0L),
-                        o.optLong("exp", 0L),
-                        o.optString("status", "UNUSED")
+                        key = o.getString("key"),
+                        targetEmail = o.getString("email"),
+                        planCode = o.getString("plan"),
+                        note = o.optString("note", ""),
+                        createdAt = o.optLong("created", 0L),
+                        expiresAt = o.optLong("exp", 0L),
+                        status = o.optString("status", "UNUSED"),
+                        deletedAt = o.optLong("deletedAt", 0L)
                     )
                 )
             }
@@ -349,6 +464,7 @@ class LicenseManager(private val context: Context) {
             o.put("created", it.createdAt)
             o.put("exp", it.expiresAt)
             o.put("status", it.status)
+            o.put("deletedAt", it.deletedAt)
             arr.put(o)
         }
         globalPrefs().edit().putString("admin_licenses_json", arr.toString()).apply()
@@ -357,15 +473,28 @@ class LicenseManager(private val context: Context) {
     fun revokeLicense(key: String): Boolean {
         if (!requireAdmin()) return false
         val list = getAdminGeneratedLicenses().toMutableList()
-        list.firstOrNull { it.key == key }?.status = "REVOKED"
-        saveAdminGeneratedLicenses(list)
+        val target = list.firstOrNull { it.key.equals(key, ignoreCase = true) }
+        if (target != null) {
+            target.status = "REVOKED"
+            saveAdminGeneratedLicenses(list)
+            clearUserActiveLicense(target.targetEmail, target.key)
+        }
+        addBlockedKey(key)
         return true
     }
 
+    /** Soft-delete: Kayıt listede 'DELETED' olarak kalır, kullanıcı anında düşürülür ve anahtar tekrar kullanılamaz */
     fun deleteLicense(key: String): Boolean {
         if (!requireAdmin()) return false
-        val list = getAdminGeneratedLicenses().filter { it.key != key }
-        saveAdminGeneratedLicenses(list)
+        val list = getAdminGeneratedLicenses().toMutableList()
+        val target = list.firstOrNull { it.key.equals(key, ignoreCase = true) }
+        if (target != null) {
+            target.status = "DELETED"
+            target.deletedAt = System.currentTimeMillis()
+            saveAdminGeneratedLicenses(list)
+            clearUserActiveLicense(target.targetEmail, target.key)
+        }
+        addBlockedKey(key)
         return true
     }
 
@@ -376,6 +505,21 @@ class LicenseManager(private val context: Context) {
         val m = (totalSec % 3600) / 60
         val s = totalSec % 60
         return String.format(Locale.ROOT, "%02d:%02d:%02d", h, m, s)
+    }
+
+    fun formatLicenseCountdown(ms: Long): String {
+        if (ms <= 0L) return "00:00:00"
+        val totalSec = ms / 1000
+        val days = totalSec / 86400
+        val remAfterDays = totalSec % 86400
+        val h = remAfterDays / 3600
+        val m = (remAfterDays % 3600) / 60
+        val s = remAfterDays % 60
+        return if (days > 0) {
+            String.format(Locale.ROOT, "%dg %02d:%02d:%02d", days, h, m, s)
+        } else {
+            String.format(Locale.ROOT, "%02d:%02d:%02d", h, m, s)
+        }
     }
 
     private fun hmacHex(data: String, purpose: String): String {
