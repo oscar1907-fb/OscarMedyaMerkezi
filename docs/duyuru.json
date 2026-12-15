@@ -1,10 +1,7 @@
 {
-  "id": "ann_1797342228288",
-  "aktif": true,
-  "baslik": "YENİ SÜRÜM YAYINDA :)",
-  "mesaj": "LÜTFEN GÜNCELLEME ALINIZ",
-  "yenilikler": [
-    "Direksiyon medya tuşları yenildendi",
-    "bildiirm çubuğu eklendi"
-  ]
+  "id": "ann_1797346826977",
+  "aktif": false,
+  "baslik": "son sürüm yayınlandı",
+  "mesaj": "deneme",
+  "yenilikler": []
 }
