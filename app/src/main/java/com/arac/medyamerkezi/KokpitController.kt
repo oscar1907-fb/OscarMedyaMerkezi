@@ -431,7 +431,6 @@ class KokpitController(private val context: Context, private val rootView: View)
     private var filmAdapter: ArrayAdapter<ProStreamEngine.StreamItem>? = null
     private var radioAdapter: ArrayAdapter<ProStreamEngine.StreamItem>? = null
 
-    // Canlı TV (M3U) ve IPTV Oynatıcı (Xtream) tamamen ayrı listelerde tutulur
     private val playlists = mutableListOf<PlaylistItem>()
     private val xtreamPlaylists = mutableListOf<PlaylistItem>()
     private val favoriteChannels = mutableListOf<ProStreamEngine.StreamItem>()
@@ -1080,7 +1079,7 @@ class KokpitController(private val context: Context, private val rootView: View)
                     injectMackolikFix()
                 }
                 if (activeWebAppKey.isNotEmpty()) {
-                    tryAutoFillSavedCredentials(activeWebAppKey)
+                    scheduleAutoFillCredentials(activeWebAppKey)
                 }
             }
         }
@@ -1207,7 +1206,7 @@ class KokpitController(private val context: Context, private val rootView: View)
                     .putString("cred_${appKey}_user", etUser.text.toString().trim())
                     .putString("cred_${appKey}_pass", etPass.text.toString())
                     .apply()
-                tryAutoFillSavedCredentials(appKey)
+                scheduleAutoFillCredentials(appKey)
                 Toast.makeText(context, "$label bilgileri profilinize kaydedildi.", Toast.LENGTH_SHORT).show()
             }
             .setNeutralButton("Bilgileri Sil") { _, _ ->
@@ -1216,6 +1215,16 @@ class KokpitController(private val context: Context, private val rootView: View)
             }
             .setNegativeButton("İptal", null)
             .show()
+    }
+
+    private fun scheduleAutoFillCredentials(appKey: String) {
+        for (delayMs in listOf(200L, 1000L, 2200L)) {
+            mainHandler.postDelayed({
+                if (panelWeb.visibility == View.VISIBLE && activeWebAppKey == appKey) {
+                    tryAutoFillSavedCredentials(appKey)
+                }
+            }, delayMs)
+        }
     }
 
     private fun tryAutoFillSavedCredentials(appKey: String) {
@@ -1889,10 +1898,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         if (panelFilms.visibility == View.VISIBLE && filmPlayerContainer.visibility == View.VISIBLE) { closeFilmPlayer(); return }
         if (isFullscreen) { toggleTvFullscreen(false); return }
         if (panelWeb.visibility == View.VISIBLE && webView.canGoBack()) { webView.goBack(); return }
-        if (navHistory.isNotEmpty()) {
-            val prevId = navHistory.removeAt(navHistory.lastIndex)
-            if (prevId == "home") showHomeGrid() else openAppById(prevId, recordHistory = false)
-        } else showHomeGrid()
+        showHomeGrid()
     }
 
     private fun closeApplicationCleanly() {
@@ -1918,7 +1924,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         radioWaveView.setPlaying(false)
         galleryPlayer?.stop(); galleryPlayer?.clearMediaItems()
         carMediaSession?.setInactive()
-        webView.stopLoading(); webView.loadUrl("about:blank"); webView.onPause()
+        webView.stopLoading(); webView.onPause()
 
         activeWebAppKey = ""
         btnWebCredentials.visibility = View.GONE
@@ -1975,8 +1981,8 @@ class KokpitController(private val context: Context, private val rootView: View)
         syncVolumeUi()
         highlightSidebar(id)
 
-        val hideSidebarByDefault = id == "settings" || id == "tv" || id == "iptv" || id == "radio" ||
-            id == "kokpit" || (allAppDefinitions[id]?.url?.isNotEmpty() == true)
+        val hideSidebarByDefault = id == "settings" || id == "tv" || id == "iptv" || id == "films" ||
+            id == "radio" || id == "kokpit" || (allAppDefinitions[id]?.url?.isNotEmpty() == true)
         setWorkspaceSidebarVisible(!hideSidebarByDefault)
 
         when (id) {
@@ -2539,6 +2545,8 @@ class KokpitController(private val context: Context, private val rootView: View)
     // =========================================================
     private fun showFilmsPanel() {
         stopAllBackgroundMedia()
+        setWorkspaceSidebarVisible(false)
+        btnToggleSidebar.visibility = View.VISIBLE
         filmPlayerContainer.visibility = View.GONE
         filmBrowserLayout.visibility = View.VISIBLE
         animateSmoothEntry(panelFilms)
@@ -2696,7 +2704,8 @@ class KokpitController(private val context: Context, private val rootView: View)
         filmPlayerContainer.visibility = View.GONE
         filmBrowserLayout.visibility = View.VISIBLE
         workspaceTopBar.visibility = View.VISIBLE; topBarDivider.visibility = View.VISIBLE
-        setWorkspaceSidebarVisible(currentAppId == "films")
+        setWorkspaceSidebarVisible(false)
+        btnToggleSidebar.visibility = View.VISIBLE
     }
 
     // =========================================================
@@ -3002,7 +3011,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         isFullscreen = full
         val vis = if (full) View.GONE else View.VISIBLE
         workspaceTopBar.visibility = vis; topBarDivider.visibility = vis
-        setWorkspaceSidebarVisible(!full && currentAppId != "settings" && currentAppId != "tv" && currentAppId != "iptv")
+        setWorkspaceSidebarVisible(!full && currentAppId != "settings" && currentAppId != "tv" && currentAppId != "iptv" && currentAppId != "films")
         tvTopBar.visibility = vis
         playerBottomBar.visibility = vis
         tvManosBottomBar.visibility = vis
@@ -3369,7 +3378,6 @@ class KokpitController(private val context: Context, private val rootView: View)
             } catch (_: Exception) {}
         }
 
-        // Eski sürümde M3U havuzuna eklenmiş Xtream hesaplarını otomatik olarak ayrı Xtream havuzuna taşı
         if (!prefs.getBoolean("migrated_xtream_split_v1", false)) {
             val moved = playlists.filter { isXtreamLikePlaylist(it) }
             if (moved.isNotEmpty()) {
