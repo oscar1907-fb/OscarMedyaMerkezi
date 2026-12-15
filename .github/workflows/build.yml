@@ -3,10 +3,13 @@ name: Android Auto APK Derle
 on:
   push:
     branches: [ main ]
-    paths-ignore:
-      - 'docs/**'
-      - 'remote_config.json'
-      - '**.md'
+    paths:
+      - 'app/**'
+      - 'installer/**'
+      - 'gradle/**'
+      - 'build.gradle*'
+      - 'settings.gradle*'
+      - '.github/workflows/**'
   workflow_dispatch:
 
 permissions:
