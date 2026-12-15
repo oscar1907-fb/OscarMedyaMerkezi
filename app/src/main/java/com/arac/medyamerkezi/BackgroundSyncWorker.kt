@@ -1,19 +1,24 @@
 package com.arac.medyamerkezi
 
 import android.Manifest
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
@@ -31,8 +36,9 @@ class BackgroundSyncWorker(
 ) : Worker(appContext, workerParams) {
 
     companion object {
-        private const val WORK_NAME = "AracMedya_BackgroundSync_Work"
-        private const val CHANNEL_ID = "aracmedya_alerts"
+        private const val PERIODIC_WORK_NAME = "AracMedya_PeriodicSync_V2"
+        private const val IMMEDIATE_WORK_NAME = "AracMedya_ImmediateSync_V2"
+        const val CHANNEL_ID = "aracmedya_heads_up_v2"
         private const val NOTIF_ID_ANNOUNCEMENT = 4101
         private const val NOTIF_ID_UPDATE = 4102
 
@@ -41,18 +47,66 @@ class BackgroundSyncWorker(
         private const val RELEASE_API_URL =
             "https://api.github.com/repos/bkmlojfiloyonetimi-gif/AracMedyaMerkezi/releases/latest"
 
+        fun ensureNotificationChannel(context: Context) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                if (nm.getNotificationChannel(CHANNEL_ID) == null) {
+                    val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                    val audioAttrs = AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                    val channel = NotificationChannel(
+                        CHANNEL_ID,
+                        "Duyuru ve Güncelleme Uyarıları",
+                        NotificationManager.IMPORTANCE_HIGH
+                    ).apply {
+                        description = "Uygulama kapalıyken ekranın üstünden açılan duyuru ve güncelleme bildirimleri"
+                        enableLights(true)
+                        enableVibration(true)
+                        vibrationPattern = longArrayOf(0L, 250L, 150L, 250L)
+                        lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                        setSound(soundUri, audioAttrs)
+                    }
+                    nm.createNotificationChannel(channel)
+                }
+            }
+        }
+
         fun schedule(context: Context) {
+            scheduleAll(context)
+        }
+
+        fun scheduleAll(context: Context) {
+            try {
+                ensureNotificationChannel(context)
+                val constraints = Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .build()
+                val periodic = PeriodicWorkRequestBuilder<BackgroundSyncWorker>(15, TimeUnit.MINUTES)
+                    .setConstraints(constraints)
+                    .build()
+                WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
+                    PERIODIC_WORK_NAME,
+                    ExistingPeriodicWorkPolicy.UPDATE,
+                    periodic
+                )
+                triggerImmediateCheck(context)
+            } catch (_: Throwable) {}
+        }
+
+        fun triggerImmediateCheck(context: Context) {
             try {
                 val constraints = Constraints.Builder()
                     .setRequiredNetworkType(NetworkType.CONNECTED)
                     .build()
-                val request = PeriodicWorkRequestBuilder<BackgroundSyncWorker>(15, TimeUnit.MINUTES)
+                val immediate = OneTimeWorkRequestBuilder<BackgroundSyncWorker>()
                     .setConstraints(constraints)
                     .build()
-                WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
-                    WORK_NAME,
-                    ExistingPeriodicWorkPolicy.KEEP,
-                    request
+                WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
+                    IMMEDIATE_WORK_NAME,
+                    ExistingWorkPolicy.REPLACE,
+                    immediate
                 )
             } catch (_: Throwable) {}
         }
@@ -62,6 +116,7 @@ class BackgroundSyncWorker(
         applicationContext.getSharedPreferences("AracMedya_BackgroundSync", Context.MODE_PRIVATE)
 
     override fun doWork(): Result {
+        ensureNotificationChannel(applicationContext)
         checkAnnouncementInBackground()
         checkUpdateInBackground()
         return Result.success()
@@ -107,7 +162,7 @@ class BackgroundSyncWorker(
                 if (isEmpty()) append("Yeni duyuru yayınlandı. Detayları görmek için dokunun.")
             }
 
-            showSystemNotification(
+            showHeadsUpNotification(
                 notifId = NOTIF_ID_ANNOUNCEMENT,
                 title = "🔔 $title",
                 shortText = msg.ifEmpty { "Yeni duyuru yayınlandı. Detaylar için dokunun." },
@@ -138,16 +193,16 @@ class BackgroundSyncWorker(
             syncPrefs().edit().putLong("last_notified_ver_code", remoteCode).apply()
 
             val verLabel = tag.ifEmpty { "v1.0.$remoteCode" }
-            showSystemNotification(
+            showHeadsUpNotification(
                 notifId = NOTIF_ID_UPDATE,
                 title = "🚀 Yeni Güncelleme Hazır ($verLabel)",
-                shortText = "Uygulamayı silmeden güncellemek için dokunun.",
-                expandedText = "Araç Medya Merkezi $verLabel sürümü yayınlandı. Ayarlarınız ve lisansınız korunarak doğrudan güncellemek için dokunun."
+                shortText = "Uygulamayı silmeden tek dokunuşla güncellemek için dokunun.",
+                expandedText = "Araç Medya Merkezi $verLabel sürümü yayınlandı. Verileriniz ve lisansınız korunarak doğrudan güncellemek için dokunun."
             )
         } catch (_: Throwable) {}
     }
 
-    private fun showSystemNotification(
+    private fun showHeadsUpNotification(
         notifId: Int,
         title: String,
         shortText: String,
@@ -160,18 +215,7 @@ class BackgroundSyncWorker(
             return
         }
 
-        val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(CHANNEL_ID) == null) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "Duyuru ve Güncelleme Bildirimleri",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Yeni sürüm ve yönetici duyuru bildirimleri"
-                enableVibration(true)
-            }
-            nm.createNotificationChannel(channel)
-        }
+        ensureNotificationChannel(applicationContext)
 
         val launchIntent = applicationContext.packageManager
             .getLaunchIntentForPackage(applicationContext.packageName)
@@ -191,7 +235,9 @@ class BackgroundSyncWorker(
             .setContentTitle(title)
             .setContentText(shortText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(expandedText))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
