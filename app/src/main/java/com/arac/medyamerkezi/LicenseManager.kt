@@ -27,6 +27,8 @@ class LicenseManager(private val context: Context) {
         private const val TRIAL_DURATION_MS = 24L * 60L * 60L * 1000L // 24 Saat
         const val DEFAULT_REMOTE_CONFIG_URL =
             "https://raw.githubusercontent.com/bkmlojfiloyonetimi-gif/AracMedyaMerkezi/main/remote_config.json"
+        const val DEFAULT_LICENSE_API_URL =
+            "https://script.google.com/macros/s/AKfycby_9IjEmUpSUTvjEYwFG_wD14_Z2G-bCK35x7nj7P0Jdx6_9T-c2TYNIAUI6k8od_z7/exec"
 
         @Volatile
         private var lastActiveKeyCloudCheckMs = 0L
@@ -116,7 +118,8 @@ class LicenseManager(private val context: Context) {
     private fun requireAdmin(): Boolean = isAdmin(getLoggedInEmail())
 
     fun getLicenseApiUrl(): String {
-        return globalPrefs().getString("cloud_license_api_url", "")?.trim() ?: ""
+        val saved = globalPrefs().getString("cloud_license_api_url", "")?.trim() ?: ""
+        return if (saved.isNotEmpty()) saved else DEFAULT_LICENSE_API_URL
     }
 
     // =========================================================
@@ -646,7 +649,6 @@ class LicenseManager(private val context: Context) {
             saveAdminGeneratedLicenses(adminList)
         }
 
-        // Google Sheets bulut veritabanında doğrula ve işaretle (başka cihazda kullanılmış/iptal edilmişse anında geri düşür)
         pushLicenseActionToCloudAsync(JSONObject().apply {
             put("action", "activate")
             put("key", key)
