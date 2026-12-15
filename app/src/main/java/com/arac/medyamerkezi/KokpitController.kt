@@ -1,5 +1,6 @@
 package com.arac.medyamerkezi
 
+import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ClipData
@@ -8,6 +9,7 @@ import android.content.ClipboardManager
 import android.content.ContentUris
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.media.AudioManager
 import android.net.Uri
@@ -29,6 +31,7 @@ import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.GeolocationPermissions
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebStorage
@@ -48,6 +51,8 @@ import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.annotation.OptIn
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -85,6 +90,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     private val txtHomeClock = rootView.findViewById(R.id.txtHomeClock) as TextView
     private val txtHomeTitle = rootView.findViewById(R.id.txtHomeTitle) as TextView
     private val txtHomeLicenseBadge = rootView.findViewById(R.id.txtHomeLicenseBadge) as TextView
+    private val btnNotificationsHome = rootView.findViewById(R.id.btnNotificationsHome) as Button
     private val btnOrientHome = rootView.findViewById(R.id.btnOrientHome) as Button
     private val btnThemeHome = rootView.findViewById(R.id.btnThemeHome) as Button
     private val btnToggleEditOrder = rootView.findViewById(R.id.btnToggleEditOrder) as Button
@@ -301,7 +307,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     private val txtStatRevoked = rootView.findViewById(R.id.txtStatRevoked) as TextView
     private val txtStatDeleted = rootView.findViewById(R.id.txtStatDeleted) as TextView
 
-    // Genel Ayarlar & Sürüm Güncelleme
+    // Genel Ayarlar, Güncelleme & Uygulama Gizle/Göster
     private val secGeneral = rootView.findViewById(R.id.secGeneral) as ScrollView
     private val secGeneralBox = rootView.findViewById(R.id.secGeneralBox) as LinearLayout
     private val updateCardBox = rootView.findViewById(R.id.updateCardBox) as LinearLayout
@@ -316,6 +322,8 @@ class KokpitController(private val context: Context, private val rootView: View)
     private val editFilmM3uUrl = rootView.findViewById(R.id.editFilmM3uUrl) as EditText
     private val btnSaveFilmM3u = rootView.findViewById(R.id.btnSaveFilmM3u) as Button
     private val btnGoogleSignIn = rootView.findViewById(R.id.btnGoogleSignIn) as Button
+    private val txtAppVisibilityLabel = rootView.findViewById(R.id.txtAppVisibilityLabel) as TextView
+    private val appVisibilityContainer = rootView.findViewById(R.id.appVisibilityContainer) as LinearLayout
     private val adminKokpitConfigBox = rootView.findViewById(R.id.adminKokpitConfigBox) as LinearLayout
     private val txtAppNameLabel = rootView.findViewById(R.id.txtAppNameLabel) as TextView
     private val editGlobalAppName = rootView.findViewById(R.id.editGlobalAppName) as EditText
@@ -381,6 +389,7 @@ class KokpitController(private val context: Context, private val rootView: View)
 
     private val galleryFiles = mutableListOf<MediaFileItem>()
     private val appTiles = mutableListOf<AppTile>()
+    private val hiddenAppIds = LinkedHashSet<String>()
     private val navHistory = mutableListOf<String>()
 
     private val allAppDefinitions: Map<String, AppTile> = linkedMapOf(
@@ -401,7 +410,6 @@ class KokpitController(private val context: Context, private val rootView: View)
         "mubi" to AppTile("mubi", "MUBI", "https://mubi.com/tr/login", true),
         "facebook" to AppTile("facebook", "Facebook", "https://m.facebook.com", true),
         "instagram" to AppTile("instagram", "Instagram", "https://www.instagram.com/accounts/login/", true),
-        "tiktok" to AppTile("tiktok", "TikTok", "https://www.tiktok.com/login", true),
         "mackolik" to AppTile("mackolik", "Maçkolik", "https://www.mackolik.com", true),
         "chrome" to AppTile("chrome", "Google Chrome", "https://www.google.com", false),
         "gallery" to AppTile("gallery", "Galeri"),
@@ -417,7 +425,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     private var currentPlayingChannel: ProStreamEngine.StreamItem? = null
     private var prevPlayingChannel: ProStreamEngine.StreamItem? = null
     private var currentChannelIndex = -1
-    private var currentPlaylistIndex = -2
+    private var currentPlaylistIndex = 0
     private var selectedCategory = "ALL"
     private var selectedMaxQuality = 0
     private var liveResolutionText = ""
@@ -426,6 +434,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     private var usingHls = false
     private var typeSaved = false
     private var isChannelListVisible = true
+    private var hasUnreadAnnouncement = false
     private var currentGalleryType = "video"
     private var currentSettingsTab = 0
     private var selectedAdminPlan = "UNL1"
@@ -502,6 +511,17 @@ class KokpitController(private val context: Context, private val rootView: View)
         }
 
         mainHandler.postDelayed({
+            AnnouncementManager.checkAnnouncement(
+                context = context,
+                manualOpen = false,
+                isPhoneDevice = isPhoneDevice
+            ) { unread ->
+                hasUnreadAnnouncement = unread
+                updateNotificationButtonStyle()
+            }
+        }, 1800)
+
+        mainHandler.postDelayed({
             UpdateManager.checkForUpdate(
                 context = context,
                 manualCheck = false,
@@ -509,10 +529,20 @@ class KokpitController(private val context: Context, private val rootView: View)
             ) { statusText ->
                 txtUpdateStatus.text = statusText
             }
-        }, 2500)
+        }, 3000)
     }
 
-    // =========================================================
+    private fun updateNotificationButtonStyle() {
+        val pack = currentPack()
+        if (hasUnreadAnnouncement) {
+            btnNotificationsHome.text = "🔔•"
+            btnNotificationsHome.background = ThemeEngine.accentButton3D(context, pack, 10f)
+            btnNotificationsHome.setTextColor(0xFFFFFFFF.toInt())
+        } else {
+            btnNotificationsHome.text = "🔔"
+            styleCardBtn(btnNotificationsHome, pack)
+        }
+    }// =========================================================
     // DİREKSİYON MEDYA TUŞLARI (MEDIA SESSION + DONANIM TUŞLARI)
     // =========================================================
     private fun setupCarMediaSession() {
@@ -793,12 +823,26 @@ class KokpitController(private val context: Context, private val rootView: View)
     }
 
     // =========================================================
-    // WEBVIEW, YOUTUBE TAM EKRAN & KİŞİSEL BENİ HATIRLA KASASI
+    // WEBVIEW, GPS KADRAN İZNİ, TAM EKRAN & BENİ HATIRLA
     // =========================================================
+    private fun ensureLocationPermissionForKokpit() {
+        val act = context as? Activity ?: return
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            ActivityCompat.requestPermissions(
+                act,
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                707
+            )
+        }
+    }
+
     private fun setupWebView() {
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
         webView.settings.databaseEnabled = true
+        webView.settings.setGeolocationEnabled(true)
         webView.settings.mediaPlaybackRequiresUserGesture = false
         webView.settings.useWideViewPort = true
         webView.settings.loadWithOverviewMode = true
@@ -835,6 +879,13 @@ class KokpitController(private val context: Context, private val rootView: View)
             }
         }
         webView.webChromeClient = object : WebChromeClient() {
+            override fun onGeolocationPermissionsShowPrompt(
+                origin: String?,
+                callback: GeolocationPermissions.Callback?
+            ) {
+                callback?.invoke(origin, true, false)
+            }
+
             override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
                 if (view == null) return
                 if (customWebView != null) { callback?.onCustomViewHidden(); return }
@@ -936,7 +987,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     }
 
     // =========================================================
-    // TÜM EKRANLARDA SENKRON MEDYA SES KONTROLÜ (TV, HUD, FİLM, RADYO, WEB)
+    // TÜM EKRANLARDA SENKRON MEDYA SES KONTROLÜ
     // =========================================================
     private fun setupVolumeControls() {
         val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
@@ -1048,6 +1099,16 @@ class KokpitController(private val context: Context, private val rootView: View)
         }
         btnGateSwitchEmail.setOnClickListener { performFullLogout() }
 
+        btnNotificationsHome.setOnClickListener {
+            AnnouncementManager.checkAnnouncement(
+                context = context,
+                manualOpen = true,
+                isPhoneDevice = isPhoneDevice
+            ) { unread ->
+                hasUnreadAnnouncement = unread
+                updateNotificationButtonStyle()
+            }
+        }
         btnOrientHome.setOnClickListener {
             currentOrientMode = when (currentOrientMode) {
                 "auto" -> "landscape"; "landscape" -> "portrait"; else -> "auto"
@@ -1084,7 +1145,6 @@ class KokpitController(private val context: Context, private val rootView: View)
             }
         }
 
-        // Pro TV Kontrolleri
         btnQuickAddIptv.setOnClickListener { openAppById("settings") }
         btnToggleChannelList.setOnClickListener {
             isChannelListVisible = !isChannelListVisible
@@ -1138,7 +1198,6 @@ class KokpitController(private val context: Context, private val rootView: View)
         })
         listIptvChannels.setOnItemClickListener { _, _, pos, _ -> playChannelAt(pos) }
 
-        // Sinema / Filmler Kontrolleri
         btnFilmSearchKb.setOnClickListener { carKeyboard.showForEditText(editFilmSearch) }
         btnFilmCategory.setOnClickListener { showFilmCategoryPicker() }
         btnFilmRefresh.setOnClickListener { fetchFilmsCatalog(forceRefresh = true) }
@@ -1154,7 +1213,6 @@ class KokpitController(private val context: Context, private val rootView: View)
             if (pos in filteredFilms.indices) playFilmItem(filteredFilms[pos])
         }
 
-        // Radyo Kontrolleri
         btnRadioSearchKb.setOnClickListener { carKeyboard.showForEditText(editRadioSearch) }
         btnRadioCategory.setOnClickListener { showRadioCategoryPicker() }
         btnRadioPrev.setOnClickListener { zapRadio(-1) }
@@ -1182,7 +1240,6 @@ class KokpitController(private val context: Context, private val rootView: View)
         })
         listRadioStations.setOnItemClickListener { _, _, pos, _ -> playRadioAt(pos) }
 
-        // Galeri & Yansıtma
         btnGalVideos.setOnClickListener { currentGalleryType = "video"; reloadGallery() }
         btnGalAudio.setOnClickListener { currentGalleryType = "audio"; reloadGallery() }
         btnGalImages.setOnClickListener { currentGalleryType = "image"; reloadGallery() }
@@ -1330,7 +1387,7 @@ class KokpitController(private val context: Context, private val rootView: View)
             val url = editKokpitUrl.text.toString().trim()
             if (url.isNotEmpty()) {
                 getProfilePrefs().edit().putString("kokpit_url", url).apply()
-                Toast.makeText(context, "Özel Kokpit linki kaydedildi!", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "Özel Kokpit / Kadran linki kaydedildi!", Toast.LENGTH_SHORT).show()
             }
         }
         btnResetDefaults.setOnClickListener {
@@ -1440,6 +1497,7 @@ class KokpitController(private val context: Context, private val rootView: View)
             "mirror" -> { txtWorkspaceTitle.text = "Ekran Yansıtma"; showMirrorPanel() }
             "kokpit" -> {
                 txtWorkspaceTitle.text = "Özel Kokpit"
+                ensureLocationPermissionForKokpit()
                 val url = getProfilePrefs().getString("kokpit_url", "https://veloce-auto.ai.studio") ?: "https://veloce-auto.ai.studio"
                 openWeb(url, showBar = false, appKey = "")
             }
@@ -1452,17 +1510,84 @@ class KokpitController(private val context: Context, private val rootView: View)
                 openWeb(app.url, showBar = showAddr, appKey = credKey)
             }
         }
+    }// =========================================================
+    // DİNAMİK SOL MENÜ, UYGULAMA GİZLE/GÖSTER & TEMA UYGULAMA
+    // =========================================================
+    private fun visibleTiles(): List<AppTile> =
+        appTiles.filter { !hiddenAppIds.contains(it.id) || it.id == "settings" || it.id == "exit" }
+
+    private fun loadHiddenApps() {
+        hiddenAppIds.clear()
+        val raw = getProfilePrefs().getString("hidden_app_ids_v1", "") ?: ""
+        if (raw.isNotEmpty()) {
+            for (id in raw.split(",")) {
+                val clean = id.trim()
+                if (clean.isNotEmpty() && clean != "settings" && clean != "exit") {
+                    hiddenAppIds.add(clean)
+                }
+            }
+        }
     }
 
-    // =========================================================
-    // DİNAMİK SOL MENÜ & TEMA UYGULAMA
-    // =========================================================
+    private fun saveHiddenApps() {
+        getProfilePrefs().edit().putString("hidden_app_ids_v1", hiddenAppIds.joinToString(",")).apply()
+        rebuildSidebarButtons()
+        renderHomeGrid()
+    }
+
+    private fun renderAppVisibilityControls() {
+        val pack = currentPack()
+        val density = context.resources.displayMetrics.density
+        appVisibilityContainer.removeAllViews()
+        val manageable = allAppDefinitions.values.filter { it.id != "settings" && it.id != "exit" }
+        val cols = 3
+        val rows = (manageable.size + cols - 1) / cols
+        for (r in 0 until rows) {
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, (38 * density).toInt()
+                ).apply { bottomMargin = (6 * density).toInt() }
+            }
+            for (c in 0 until cols) {
+                val idx = r * cols + c
+                if (idx < manageable.size) {
+                    val app = manageable[idx]
+                    val isHidden = hiddenAppIds.contains(app.id)
+                    val btn = Button(context).apply {
+                        text = if (isHidden) "✕ ${app.title}" else "✓ ${app.title}"
+                        textSize = 10f; isAllCaps = false; singleLine = true; setPadding(6, 0, 6, 0)
+                        background = if (isHidden) ThemeEngine.roundedBox(context, pack.inputBg, pack.cardBorder, 8f)
+                        else ThemeEngine.accentButton3D(context, pack, 8f)
+                        setTextColor(if (isHidden) pack.textSecondary else 0xFFFFFFFF.toInt())
+                        alpha = if (isHidden) 0.65f else 1f
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
+                            if (c < cols - 1) rightMargin = (5 * density).toInt()
+                        }
+                        setOnClickListener {
+                            if (hiddenAppIds.contains(app.id)) hiddenAppIds.remove(app.id)
+                            else hiddenAppIds.add(app.id)
+                            saveHiddenApps()
+                            renderAppVisibilityControls()
+                        }
+                    }
+                    row.addView(btn)
+                } else {
+                    row.addView(View(context).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+                    })
+                }
+            }
+            appVisibilityContainer.addView(row)
+        }
+    }
+
     private fun rebuildSidebarButtons() {
         val density = context.resources.displayMetrics.density
         sidebarButtonsContainer.removeAllViews()
         sidebarButtonMap.clear()
 
-        for (tile in appTiles) {
+        for (tile in visibleTiles()) {
             val btn = Button(context).apply {
                 text = tile.title
                 textSize = 9f; isAllCaps = false; setPadding(4, 2, 4, 2); maxLines = 2
@@ -1502,6 +1627,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         txtHomeLicenseBadge.background = ThemeEngine.roundedBox(context, pack.inputBg, pack.accent, 8f)
         txtHomeLicenseBadge.setTextColor(pack.accent)
 
+        updateNotificationButtonStyle()
         styleCardBtn(btnOrientHome, pack); styleCardBtn(btnThemeHome, pack)
         updateOrientButton(); updateEditModeUi()
 
@@ -1622,6 +1748,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         txtAdminHeader.setTextColor(pack.accent)
         txtOrientLabel.setTextColor(pack.textPrimary)
         txtFilmM3uLabel.setTextColor(pack.textPrimary)
+        txtAppVisibilityLabel.setTextColor(pack.textPrimary)
         txtAppNameLabel.setTextColor(pack.accent)
         txtKokpitLabel.setTextColor(pack.textPrimary)
 
@@ -1635,6 +1762,7 @@ class KokpitController(private val context: Context, private val rootView: View)
 
         carKeyboard.applyTheme(pack)
         buildThemeButtons()
+        renderAppVisibilityControls()
         showSettingsTab(currentSettingsTab)
         styleAdminPlanButtons()
         renderHomeGrid()
@@ -1687,7 +1815,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         currentOrientMode = p.getString("orient_mode", "auto") ?: "auto"
         selectedMaxQuality = p.getInt("tv_max_quality", 0)
         (context as? PhoneMainActivity)?.applyOrientationMode(currentOrientMode)
-        loadPlaylists(); loadFavorites(); loadRadioFavorites(); loadAppTilesOrder()
+        loadPlaylists(); loadFavorites(); loadRadioFavorites(); loadHiddenApps(); loadAppTilesOrder()
     }
 
     private fun saveAndApplyOrientation(mode: String) {
@@ -1738,9 +1866,10 @@ class KokpitController(private val context: Context, private val rootView: View)
     private fun renderHomeGrid() {
         val pack = currentPack()
         homeGridContainer.removeAllViews()
+        val visList = visibleTiles()
         val isPortrait = context.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
         val columns = if (isPortrait) 3 else 5
-        val rows = (appTiles.size + columns - 1) / columns
+        val rows = (visList.size + columns - 1) / columns
         val density = context.resources.displayMetrics.density
         val cardHeight = ((if (isPortrait) 118 else 122) * density).toInt()
         val marginPx = (5 * density).toInt()
@@ -1754,8 +1883,9 @@ class KokpitController(private val context: Context, private val rootView: View)
             }
             for (c in 0 until columns) {
                 val index = r * columns + c
-                if (index < appTiles.size) {
-                    val tile = appTiles[index]
+                if (index < visList.size) {
+                    val tile = visList[index]
+                    val realIdx = appTiles.indexOfFirst { it.id == tile.id }
                     val cardView = LayoutInflater.from(context).inflate(R.layout.item_home_tile, rowLayout, false)
                     val tileRoot = cardView.findViewById(R.id.tileRoot) as LinearLayout
                     val tileIconImg = cardView.findViewById(R.id.tileIconImg) as ImageView
@@ -1764,7 +1894,7 @@ class KokpitController(private val context: Context, private val rootView: View)
                     tileIconImg.setImageDrawable(AppIcons.createIcon(context, tile.id))
                     tileTitle.text = tile.title
 
-                    val selected = isEditOrderMode && index == selectedSwapIndex
+                    val selected = isEditOrderMode && realIdx == selectedSwapIndex
                     tileRoot.background = ThemeEngine.card3D(context, pack, 16f, selected)
                     tileTitle.setTextColor(if (selected) pack.accent else pack.textPrimary)
 
@@ -1773,24 +1903,24 @@ class KokpitController(private val context: Context, private val rootView: View)
                     }
 
                     cardView.setOnClickListener {
-                        if (isEditOrderMode) {
-                            if (selectedSwapIndex == -1) { selectedSwapIndex = index; renderHomeGrid() }
-                            else if (selectedSwapIndex == index) { selectedSwapIndex = -1; renderHomeGrid() }
+                        if (isEditOrderMode && realIdx >= 0) {
+                            if (selectedSwapIndex == -1) { selectedSwapIndex = realIdx; renderHomeGrid() }
+                            else if (selectedSwapIndex == realIdx) { selectedSwapIndex = -1; renderHomeGrid() }
                             else {
-                                Collections.swap(appTiles, selectedSwapIndex, index)
+                                Collections.swap(appTiles, selectedSwapIndex, realIdx)
                                 saveAppTilesOrder(); selectedSwapIndex = -1; renderHomeGrid()
                             }
                         } else openAppById(tile.id)
                     }
 
                     cardView.setOnLongClickListener { v ->
-                        val clip = ClipData("tile_idx", arrayOf(ClipDescription.MIMETYPE_TEXT_PLAIN), ClipData.Item(index.toString()))
+                        val clip = ClipData("tile_idx", arrayOf(ClipDescription.MIMETYPE_TEXT_PLAIN), ClipData.Item(realIdx.toString()))
                         val shadow = View.DragShadowBuilder(v)
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                            v.startDragAndDrop(clip, shadow, index, 0)
+                            v.startDragAndDrop(clip, shadow, realIdx, 0)
                         } else {
                             @Suppress("DEPRECATION")
-                            v.startDrag(clip, shadow, index, 0)
+                            v.startDrag(clip, shadow, realIdx, 0)
                         }
                         true
                     }
@@ -1801,9 +1931,9 @@ class KokpitController(private val context: Context, private val rootView: View)
                             DragEvent.ACTION_DRAG_EXITED, DragEvent.ACTION_DRAG_ENDED -> { tileRoot.background = ThemeEngine.card3D(context, pack, 16f, false); true }
                             DragEvent.ACTION_DROP -> {
                                 val fromIdx = event.localState as? Int ?: return@setOnDragListener false
-                                if (fromIdx in appTiles.indices && index in appTiles.indices && fromIdx != index) {
+                                if (fromIdx in appTiles.indices && realIdx in appTiles.indices && fromIdx != realIdx) {
                                     val moved = appTiles.removeAt(fromIdx)
-                                    appTiles.add(index, moved)
+                                    appTiles.add(realIdx, moved)
                                     saveAppTilesOrder(); renderHomeGrid()
                                 }
                                 true
@@ -1821,7 +1951,9 @@ class KokpitController(private val context: Context, private val rootView: View)
             }
             homeGridContainer.addView(rowLayout)
         }
-    }// =========================================================
+    }
+
+    // =========================================================
     // AFİŞLİ SİNEMA / FİLMLER MODÜLÜ
     // =========================================================
     private fun showFilmsPanel() {
@@ -1916,11 +2048,8 @@ class KokpitController(private val context: Context, private val rootView: View)
                     txtBadge.text = if (item.group.isNotEmpty()) item.group.take(10) else "HD"
 
                     if (item.logo.isNotEmpty()) {
-                        try {
-                            Glide.with(context.applicationContext).load(item.logo).into(imgPoster)
-                        } catch (_: Throwable) {
-                            imgPoster.setImageDrawable(AppIcons.createIcon(context, "films"))
-                        }
+                        try { Glide.with(context.applicationContext).load(item.logo).into(imgPoster) }
+                        catch (_: Throwable) { imgPoster.setImageDrawable(AppIcons.createIcon(context, "films")) }
                     } else {
                         imgPoster.setImageDrawable(AppIcons.createIcon(context, "films"))
                     }
@@ -2213,7 +2342,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     }
 
     // =========================================================
-    // PRO CANLI TV MOTORU (TEMİZ KAYNAK + DİREKSİYON TUŞLARI)
+    // PRO CANLI TV MOTORU
     // =========================================================
     private fun cycleQualityMode() {
         val curIdx = qualityOptions.indexOf(selectedMaxQuality).coerceAtLeast(0)
@@ -2471,7 +2600,6 @@ class KokpitController(private val context: Context, private val rootView: View)
         }
     }
 
-    /** Tek temiz, logolu ve akıcı Pro Türk TV varsayılan listesi */
     private fun addDefaultPlaylists() {
         playlists.add(
             PlaylistItem(
@@ -2498,7 +2626,6 @@ class KokpitController(private val context: Context, private val rootView: View)
                 }
             } catch (_: Exception) { addDefaultPlaylists() }
 
-            // Eski donan/logosuz 2 karışık varsayılan listeyi tek seferlik temizle (kullanıcının eklediklerine dokunma)
             if (!prefs.getBoolean("cleaned_noisy_defaults_v2", false)) {
                 playlists.removeAll {
                     it.url.contains("onureroz.com/indirmeler/turk", ignoreCase = true) ||
@@ -2859,6 +2986,7 @@ class KokpitController(private val context: Context, private val rootView: View)
             renderAdminKeys()
         }
         renderSettingsPlaylists()
+        renderAppVisibilityControls()
         showSettingsTab(initialTab)
         updateLicenseIndicators()
     }
@@ -3026,7 +3154,7 @@ class KokpitController(private val context: Context, private val rootView: View)
                 setOnClickListener {
                     AlertDialog.Builder(context)
                         .setTitle("Lisansı İptal Et")
-                        .setMessage("${item.targetEmail} için üretilen ${item.key} anahtarını iptal etmek istiyor musunuz? Aktif oturum anında sonlanır ve anahtar tekrar kullanılamaz.")
+                        .setMessage("${item.targetEmail} için üretilen ${item.key} anahtarını iptal etmek istiyor musunuz?")
                         .setPositiveButton("Evet, İptal Et") { _, _ ->
                             licenseManager.revokeLicense(item.key)
                             renderAdminKeys()
