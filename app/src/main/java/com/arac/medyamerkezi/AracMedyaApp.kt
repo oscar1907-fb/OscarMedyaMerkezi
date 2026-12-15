@@ -6,6 +6,6 @@ class AracMedyaApp : Application() {
     override fun onCreate() {
         super.onCreate()
         BackgroundSyncWorker.ensureNotificationChannel(this)
-        BackgroundSyncWorker.scheduleAll(this)
+        BackgroundSyncWorker.schedulePeriodic(this)
     }
 }
