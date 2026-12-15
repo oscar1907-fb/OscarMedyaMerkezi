@@ -3,6 +3,7 @@ package com.arac.medyamerkezi
 import android.app.AlertDialog
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
@@ -16,6 +17,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.content.FileProvider
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.File
@@ -64,6 +66,8 @@ object UpdateManager {
         "https://api.github.com/repos/bkmlojfiloyonetimi-gif/AracMedyaMerkezi/releases/latest"
     private const val PORTAL_URL =
         "https://bkmlojfiloyonetimi-gif.github.io/AracMedyaMerkezi/"
+    private const val KURULUM_PKG = "com.arac.medyamerkezi.kurulum"
+    private const val KURULUM_ACTIVITY = "com.arac.medyamerkezi.kurulum.MainActivity"
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var lastAutoPromptedVersion = -1L
@@ -88,6 +92,13 @@ object UpdateManager {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0"
     } catch (_: Exception) {
         "1.0"
+    }
+
+    private fun isKurulumInstalled(context: Context): Boolean = try {
+        context.packageManager.getPackageInfo(KURULUM_PKG, 0)
+        true
+    } catch (_: Exception) {
+        false
     }
 
     fun checkForUpdate(
@@ -184,7 +195,7 @@ object UpdateManager {
                 append(rel.releaseNotes.take(400))
             }
             if (isPhoneDevice) {
-                append("\n\nUygulama verilerinizi ve Android Auto uyumluluğunu koruyarak doğrudan kendi kendini güncelleyecektir.")
+                append("\n\nUygulama verileriniz ve Android Auto görünürlüğünüz korunarak güncellenecektir.")
             } else {
                 append("\n\nNot: Güncelleme için telefonunuzdan uygulamayı açıp 'Şimdi Güncelle'ye dokunun.")
             }
@@ -210,10 +221,12 @@ object UpdateManager {
             Toast.makeText(context, "APK indirme bağlantısı bulunamadı.", Toast.LENGTH_LONG).show()
             return
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+
+        val hasKurulum = isKurulumInstalled(context)
+        if (!hasKurulum && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
             AlertDialog.Builder(context)
                 .setTitle("Yükleme İzni Gerekli")
-                .setMessage("Uygulamanın kendini doğrudan güncelleyebilmesi için 'Bu kaynaktan izin ver' seçeneğini açın, ardından tekrar 'Şimdi Güncelle'ye basın.")
+                .setMessage("Uygulamanın güncellenebilmesi için 'Bu kaynaktan izin ver' seçeneğini açın, ardından tekrar 'Şimdi Güncelle'ye basın.")
                 .setPositiveButton("İzni Aç") { _, _ ->
                     try {
                         context.startActivity(
@@ -292,7 +305,9 @@ object UpdateManager {
 
                 mainHandler.post {
                     dlg.dismiss()
-                    installWithPackageInstallerSession(context, outFile)
+                    if (!handoffToKurulum(context, outFile)) {
+                        installWithPackageInstallerSession(context, outFile)
+                    }
                 }
             } catch (e: Exception) {
                 mainHandler.post {
@@ -301,6 +316,29 @@ object UpdateManager {
                 }
             }
         }.start()
+    }
+
+    private fun handoffToKurulum(context: Context, apkFile: File): Boolean {
+        if (!isKurulumInstalled(context)) return false
+        return try {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
+            context.grantUriPermission(KURULUM_PKG, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setClassName(KURULUM_PKG, KURULUM_ACTIVITY)
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                clipData = ClipData.newRawUri("AracMedyaUpdate", uri)
+                putExtra("auto_install", true)
+                addFlags(
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP
+                )
+            }
+            context.startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun installWithPackageInstallerSession(context: Context, apkFile: File) {
@@ -338,7 +376,7 @@ object UpdateManager {
             session.commit(pendingIntent.intentSender)
             session.close()
         } catch (e: Exception) {
-            Toast.makeText(context, "Oturum güncellemesi başlatılamadı: ${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "Güncelleme başlatılamadı: ${e.message}", Toast.LENGTH_LONG).show()
         }
     }
 }
