@@ -1,6 +1,7 @@
 package com.arac.medyamerkezi
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -36,8 +37,8 @@ class BackgroundSyncWorker(
 ) : Worker(appContext, workerParams) {
 
     companion object {
-        private const val PERIODIC_WORK_NAME = "AracMedya_PeriodicSync_V2"
-        private const val IMMEDIATE_WORK_NAME = "AracMedya_ImmediateSync_V2"
+        private const val PERIODIC_WORK_NAME = "AracMedya_PeriodicSync_V3"
+        private const val IMMEDIATE_WORK_NAME = "AracMedya_ImmediateSync_V3"
         const val CHANNEL_ID = "aracmedya_heads_up_v2"
         private const val NOTIF_ID_ANNOUNCEMENT = 4101
         private const val NOTIF_ID_UPDATE = 4102
@@ -46,6 +47,16 @@ class BackgroundSyncWorker(
             "https://bkmlojfiloyonetimi-gif.github.io/AracMedyaMerkezi/duyuru.json"
         private const val RELEASE_API_URL =
             "https://api.github.com/repos/bkmlojfiloyonetimi-gif/AracMedyaMerkezi/releases/latest"
+
+        fun canPostNotifications(context: Context): Boolean {
+            if (Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                return false
+            }
+            return NotificationManagerCompat.from(context).areNotificationsEnabled()
+        }
 
         fun ensureNotificationChannel(context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -74,10 +85,14 @@ class BackgroundSyncWorker(
         }
 
         fun schedule(context: Context) {
-            scheduleAll(context)
+            schedulePeriodic(context)
         }
 
         fun scheduleAll(context: Context) {
+            schedulePeriodic(context)
+        }
+
+        fun schedulePeriodic(context: Context) {
             try {
                 ensureNotificationChannel(context)
                 val constraints = Constraints.Builder()
@@ -88,14 +103,14 @@ class BackgroundSyncWorker(
                     .build()
                 WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
                     PERIODIC_WORK_NAME,
-                    ExistingPeriodicWorkPolicy.UPDATE,
+                    ExistingPeriodicWorkPolicy.KEEP,
                     periodic
                 )
-                triggerImmediateCheck(context)
             } catch (_: Throwable) {}
         }
 
         fun triggerImmediateCheck(context: Context) {
+            if (!canPostNotifications(context)) return
             try {
                 val constraints = Constraints.Builder()
                     .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -116,6 +131,9 @@ class BackgroundSyncWorker(
         applicationContext.getSharedPreferences("AracMedya_BackgroundSync", Context.MODE_PRIVATE)
 
     override fun doWork(): Result {
+        if (!canPostNotifications(applicationContext)) {
+            return Result.success()
+        }
         ensureNotificationChannel(applicationContext)
         checkAnnouncementInBackground()
         checkUpdateInBackground()
@@ -151,8 +169,6 @@ class BackgroundSyncWorker(
             val lastNotifiedId = syncPrefs().getString("last_notified_ann_id", "") ?: ""
             if (lastNotifiedId == annId) return
 
-            syncPrefs().edit().putString("last_notified_ann_id", annId).apply()
-
             val detailText = buildString {
                 if (msg.isNotEmpty()) append(msg)
                 if (bullets.isNotEmpty()) {
@@ -162,12 +178,15 @@ class BackgroundSyncWorker(
                 if (isEmpty()) append("Yeni duyuru yayınlandı. Detayları görmek için dokunun.")
             }
 
-            showHeadsUpNotification(
+            val posted = showHeadsUpNotification(
                 notifId = NOTIF_ID_ANNOUNCEMENT,
                 title = "🔔 $title",
                 shortText = msg.ifEmpty { "Yeni duyuru yayınlandı. Detaylar için dokunun." },
                 expandedText = detailText
             )
+            if (posted) {
+                syncPrefs().edit().putString("last_notified_ann_id", annId).apply()
+            }
         } catch (_: Throwable) {}
     }
 
@@ -190,30 +209,27 @@ class BackgroundSyncWorker(
             val lastNotifiedVer = syncPrefs().getLong("last_notified_ver_code", -1L)
             if (lastNotifiedVer == remoteCode) return
 
-            syncPrefs().edit().putLong("last_notified_ver_code", remoteCode).apply()
-
             val verLabel = tag.ifEmpty { "v1.0.$remoteCode" }
-            showHeadsUpNotification(
+            val posted = showHeadsUpNotification(
                 notifId = NOTIF_ID_UPDATE,
                 title = "🚀 Yeni Güncelleme Hazır ($verLabel)",
-                shortText = "Uygulamayı silmeden tek dokunuşla güncellemek için dokunun.",
-                expandedText = "Araç Medya Merkezi $verLabel sürümü yayınlandı. Verileriniz ve lisansınız korunarak doğrudan güncellemek için dokunun."
+                shortText = "Uygulamayı doğrudan güncellemek için dokunun.",
+                expandedText = "Araç Medya Merkezi $verLabel sürümü yayınlandı. Verileriniz ve lisansınız korunarak uygulama içinden güncellemek için dokunun."
             )
+            if (posted) {
+                syncPrefs().edit().putLong("last_notified_ver_code", remoteCode).apply()
+            }
         } catch (_: Throwable) {}
     }
 
+    @SuppressLint("MissingPermission")
     private fun showHeadsUpNotification(
         notifId: Int,
         title: String,
         shortText: String,
         expandedText: String
-    ) {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.POST_NOTIFICATIONS)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
-            return
-        }
+    ): Boolean {
+        if (!canPostNotifications(applicationContext)) return false
 
         ensureNotificationChannel(applicationContext)
 
@@ -221,7 +237,7 @@ class BackgroundSyncWorker(
             .getLaunchIntentForPackage(applicationContext.packageName)
             ?.apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            } ?: return
+            } ?: return false
 
         val piFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -244,5 +260,6 @@ class BackgroundSyncWorker(
             .build()
 
         NotificationManagerCompat.from(applicationContext).notify(notifId, notification)
+        return true
     }
 }
