@@ -1,3 +1,8 @@
 {
-  "appName": "MEDIA CAR"
+  "appName": "MEDIA CAR",
+  "adminEmails": [
+    "bkmlojfiloyonetimi@gmail.com"
+  ],
+  "blockedKeys": [],
+  "licenseApiUrl": ""
 }
