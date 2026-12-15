@@ -2,7 +2,11 @@ name: Android Auto APK Derle
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ main ]
+    paths-ignore:
+      - 'docs/**'
+      - 'remote_config.json'
+      - '**.md'
   workflow_dispatch:
 
 permissions:
