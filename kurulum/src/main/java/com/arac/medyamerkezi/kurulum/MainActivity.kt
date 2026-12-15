@@ -17,7 +17,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
 import android.widget.Button
@@ -38,6 +37,7 @@ class MainActivity : Activity() {
     companion object {
         const val SHIZUKU_REQ = 41
         const val SHIZUKU_NEXT_URL = "https://github.com/rushiranpise/Shizuku-Next/releases"
+        const val TARGET_PKG = "com.arac.medyamerkezi"
         const val BG = 0xFF0F172A.toInt()
         const val CARD = 0xFF1E293B.toInt()
         const val ACCENT = 0xFF0284C7.toInt()
@@ -89,7 +89,15 @@ class MainActivity : Activity() {
         Shizuku.addBinderReceivedListenerSticky(shizukuChanged)
         Shizuku.addBinderDeadListener(shizukuDead)
 
-        prepare()
+        prepare(intent)
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent?.data != null) {
+            prepare(intent)
+        }
     }
 
     override fun onResume() {
@@ -115,26 +123,55 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
-    private fun prepare() {
-        stateTv.text = "Kurulum paketi hazırlanıyor…"
+    private fun prepare(sourceIntent: Intent?) {
+        val incomingUri = sourceIntent?.data
+        val autoInstall = sourceIntent?.getBooleanExtra("auto_install", false) == true
+        sourceIntent?.removeExtra("auto_install")
+
+        stateTv.text = if (incomingUri != null) "Güncel sürüm alınıyor…" else "Kurulum paketi hazırlanıyor…"
         installBtn.isEnabled = false
         thread {
             val dir = File(filesDir, "apk").apply { mkdirs() }
             val embedded = File(dir, "app.apk")
+            val prefs = getSharedPreferences("k", MODE_PRIVATE)
+            val stamp = try { packageManager.getPackageInfo(packageName, 0).lastUpdateTime } catch (_: Exception) { 0L }
             var err: String? = null
-            try {
-                val prefs = getSharedPreferences("k", MODE_PRIVATE)
-                val stamp = packageManager.getPackageInfo(packageName, 0).lastUpdateTime
-                if (!embedded.exists() || prefs.getLong("stamp", 0) != stamp) {
-                    assets.open("app.apk").use { i -> embedded.outputStream().use { o -> i.copyTo(o) } }
-                    prefs.edit().putLong("stamp", stamp).apply()
+            var loadedFromIncoming = false
+
+            if (incomingUri != null) {
+                val tmp = File(dir, "incoming.tmp")
+                try {
+                    val stream = contentResolver.openInputStream(incomingUri)
+                    if (stream != null) {
+                        stream.use { inp -> tmp.outputStream().use { out -> inp.copyTo(out) } }
+                        val tmpInfo = InstallUtils.apkInfo(this, tmp)
+                        if (tmpInfo != null && tmpInfo.pkg == TARGET_PKG) {
+                            tmp.copyTo(embedded, overwrite = true)
+                            prefs.edit().putLong("stamp", stamp).apply()
+                            loadedFromIncoming = true
+                        }
+                    }
+                } catch (_: Exception) {
+                } finally {
+                    if (tmp.exists()) tmp.delete()
                 }
-            } catch (_: Exception) {
-                err = "Gömülü APK (assets/app.apk) bulunamadı."
             }
+
+            if (!loadedFromIncoming) {
+                try {
+                    if (!embedded.exists() || prefs.getLong("stamp", 0) != stamp) {
+                        assets.open("app.apk").use { i -> embedded.outputStream().use { o -> i.copyTo(o) } }
+                        prefs.edit().putLong("stamp", stamp).apply()
+                    }
+                } catch (_: Exception) {
+                    err = "Gömülü APK (assets/app.apk) bulunamadı."
+                }
+            }
+
             val chosenInfo = if (err == null) InstallUtils.apkInfo(this, embedded) else null
             if (chosenInfo == null && err == null) err = "APK dosyası okunamadı."
             ui.post {
+                if (isFinishing) return@post
                 if (err != null) {
                     stateTv.text = err
                     stateTv.setTextColor(RED)
@@ -142,7 +179,12 @@ class MainActivity : Activity() {
                 }
                 apk = embedded
                 info = chosenInfo
+                tried.clear()
+                waiting = false
                 refresh()
+                if (loadedFromIncoming && autoInstall) {
+                    install(null)
+                }
             }
         }
     }
