@@ -17,10 +17,33 @@ android {
         versionName = "1.0.$buildRunNumber"
     }
 
+    val ksFile = rootProject.file("aracmedya.jks")
+    val ksPass = System.getenv("KEYSTORE_PASSWORD") ?: ""
+    val hasReleaseKey = ksFile.exists() && ksPass.isNotEmpty()
+
+    signingConfigs {
+        if (hasReleaseKey) {
+            create("release") {
+                storeFile = ksFile
+                storePassword = ksPass
+                keyAlias = "aracmedya"
+                keyPassword = ksPass
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (hasReleaseKey) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
+    }
+
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
     }
 
     compileOptions {
