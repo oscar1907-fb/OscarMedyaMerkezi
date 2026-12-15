@@ -21,6 +21,7 @@ import android.text.TextWatcher
 import android.view.DragEvent
 import android.view.GestureDetector
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.SurfaceHolder
@@ -75,6 +76,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     private val licenseManager = LicenseManager(context)
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var carMediaSession: CarMediaSessionHelper? = null
 
     // Kök & Ana Ekran
     private val rootKokpitFrame = rootView.findViewById(R.id.rootKokpitFrame) as FrameLayout
@@ -122,6 +124,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     private val btnFavCurrent = rootView.findViewById(R.id.btnFavCurrent) as Button
     private val btnQualityMode = rootView.findViewById(R.id.btnQualityMode) as Button
     private val btnResizeMode = rootView.findViewById(R.id.btnResizeMode) as Button
+    private val btnToggleChannelList = rootView.findViewById(R.id.btnToggleChannelList) as Button
     private val btnQuickAddIptv = rootView.findViewById(R.id.btnQuickAddIptv) as Button
     private val playerView = rootView.findViewById(R.id.playerView) as PlayerView
     private val tvZappingOverlay = rootView.findViewById(R.id.tvZappingOverlay) as LinearLayout
@@ -130,6 +133,10 @@ class KokpitController(private val context: Context, private val rootView: View)
     private val tvFullscreenHud = rootView.findViewById(R.id.tvFullscreenHud) as LinearLayout
     private val txtHudTitle = rootView.findViewById(R.id.txtHudTitle) as TextView
     private val txtHudMeta = rootView.findViewById(R.id.txtHudMeta) as TextView
+    private val btnHudMute = rootView.findViewById(R.id.btnHudMute) as Button
+    private val btnHudVolDown = rootView.findViewById(R.id.btnHudVolDown) as Button
+    private val txtHudVolPercent = rootView.findViewById(R.id.txtHudVolPercent) as TextView
+    private val btnHudVolUp = rootView.findViewById(R.id.btnHudVolUp) as Button
     private val btnHudPrev = rootView.findViewById(R.id.btnHudPrev) as Button
     private val btnHudBackCh = rootView.findViewById(R.id.btnHudBackCh) as Button
     private val btnHudFav = rootView.findViewById(R.id.btnHudFav) as Button
@@ -163,6 +170,10 @@ class KokpitController(private val context: Context, private val rootView: View)
     private val filmPlayerContainer = rootView.findViewById(R.id.filmPlayerContainer) as FrameLayout
     private val filmPlayerView = rootView.findViewById(R.id.filmPlayerView) as PlayerView
     private val txtFilmPlayingTitle = rootView.findViewById(R.id.txtFilmPlayingTitle) as TextView
+    private val btnFilmMute = rootView.findViewById(R.id.btnFilmMute) as Button
+    private val btnFilmVolDown = rootView.findViewById(R.id.btnFilmVolDown) as Button
+    private val txtFilmVolPercent = rootView.findViewById(R.id.txtFilmVolPercent) as TextView
+    private val btnFilmVolUp = rootView.findViewById(R.id.btnFilmVolUp) as Button
     private val btnCloseFilmPlayer = rootView.findViewById(R.id.btnCloseFilmPlayer) as Button
 
     // Radyo Bileşenleri
@@ -174,6 +185,11 @@ class KokpitController(private val context: Context, private val rootView: View)
     private val btnRadioPlayPause = rootView.findViewById(R.id.btnRadioPlayPause) as Button
     private val btnRadioNext = rootView.findViewById(R.id.btnRadioNext) as Button
     private val btnRadioFav = rootView.findViewById(R.id.btnRadioFav) as Button
+    private val btnRadioMute = rootView.findViewById(R.id.btnRadioMute) as Button
+    private val btnRadioVolDown = rootView.findViewById(R.id.btnRadioVolDown) as Button
+    private val seekRadioVolume = rootView.findViewById(R.id.seekRadioVolume) as SeekBar
+    private val btnRadioVolUp = rootView.findViewById(R.id.btnRadioVolUp) as Button
+    private val txtRadioVolPercent = rootView.findViewById(R.id.txtRadioVolPercent) as TextView
     private val editRadioSearch = rootView.findViewById(R.id.editRadioSearch) as EditText
     private val btnRadioSearchKb = rootView.findViewById(R.id.btnRadioSearchKb) as Button
     private val btnRadioCategory = rootView.findViewById(R.id.btnRadioCategory) as Button
@@ -409,6 +425,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     private var triedFallbackUa = false
     private var usingHls = false
     private var typeSaved = false
+    private var isChannelListVisible = true
     private var currentGalleryType = "video"
     private var currentSettingsTab = 0
     private var selectedAdminPlan = "UNL1"
@@ -463,6 +480,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         allRadios.clear()
         allRadios.addAll(RadioCatalog.defaultStations())
 
+        setupCarMediaSession()
         setupTvGestures()
         setupGateAuthWebView()
         setupWebView()
@@ -483,7 +501,6 @@ class KokpitController(private val context: Context, private val rootView: View)
             }
         }
 
-        // Açılışta arka planda yeni sürüm kontrolü yap ve varsa uyarı penceresi göster
         mainHandler.postDelayed({
             UpdateManager.checkForUpdate(
                 context = context,
@@ -493,6 +510,99 @@ class KokpitController(private val context: Context, private val rootView: View)
                 txtUpdateStatus.text = statusText
             }
         }, 2500)
+    }
+
+    // =========================================================
+    // DİREKSİYON MEDYA TUŞLARI (MEDIA SESSION + DONANIM TUŞLARI)
+    // =========================================================
+    private fun setupCarMediaSession() {
+        carMediaSession = CarMediaSessionHelper(
+            context = context,
+            onNext = { handleHardwareMediaNext() },
+            onPrev = { handleHardwareMediaPrev() },
+            onPlay = { handleHardwareMediaPlay() },
+            onPause = { handleHardwareMediaPause() },
+            onTogglePlayPause = { handleHardwareMediaToggle() }
+        )
+        rootKokpitFrame.isFocusableInTouchMode = true
+        rootKokpitFrame.setOnKeyListener { _, _, event ->
+            if (event != null) carMediaSession?.handleKeyEvent(event) == true else false
+        }
+    }
+
+    fun dispatchHardwareKeyEvent(event: KeyEvent): Boolean {
+        return carMediaSession?.handleKeyEvent(event) == true
+    }
+
+    private fun handleHardwareMediaNext() {
+        when {
+            panelTv.visibility == View.VISIBLE -> zapChannel(1)
+            panelRadio.visibility == View.VISIBLE -> zapRadio(1)
+            panelFilms.visibility == View.VISIBLE && filmPlayerContainer.visibility == View.VISIBLE -> {
+                filmPlayer?.let { p ->
+                    val target = (p.currentPosition + 15_000L).coerceAtMost(p.duration.coerceAtLeast(0L))
+                    p.seekTo(target)
+                }
+            }
+        }
+    }
+
+    private fun handleHardwareMediaPrev() {
+        when {
+            panelTv.visibility == View.VISIBLE -> zapChannel(-1)
+            panelRadio.visibility == View.VISIBLE -> zapRadio(-1)
+            panelFilms.visibility == View.VISIBLE && filmPlayerContainer.visibility == View.VISIBLE -> {
+                filmPlayer?.let { p -> p.seekTo((p.currentPosition - 15_000L).coerceAtLeast(0L)) }
+            }
+        }
+    }
+
+    private fun handleHardwareMediaPlay() {
+        when {
+            panelTv.visibility == View.VISIBLE -> {
+                exoPlayer?.play(); btnPlayPauseTv.text = "⏸"
+                currentPlayingChannel?.let { carMediaSession?.updatePlayback(true, it.name, "Canlı TV • ${it.group}") }
+            }
+            panelRadio.visibility == View.VISIBLE -> {
+                radioPlayer?.play(); btnRadioPlayPause.text = "⏸"; txtRadioStatus.text = "🔴 Canlı Yayında"
+                currentRadioItem?.let { carMediaSession?.updatePlayback(true, it.name, "Radyo • ${it.group}") }
+            }
+            panelFilms.visibility == View.VISIBLE && filmPlayerContainer.visibility == View.VISIBLE -> {
+                filmPlayer?.play()
+                currentFilmItem?.let { carMediaSession?.updatePlayback(true, it.name, "Sinema • ${it.group}") }
+            }
+        }
+    }
+
+    private fun handleHardwareMediaPause() {
+        when {
+            panelTv.visibility == View.VISIBLE -> {
+                exoPlayer?.pause(); btnPlayPauseTv.text = "▶"
+                currentPlayingChannel?.let { carMediaSession?.updatePlayback(false, it.name, "Canlı TV • Duraklatıldı") }
+            }
+            panelRadio.visibility == View.VISIBLE -> {
+                radioPlayer?.pause(); btnRadioPlayPause.text = "▶"; txtRadioStatus.text = "⏸ Duraklatıldı"
+                currentRadioItem?.let { carMediaSession?.updatePlayback(false, it.name, "Radyo • Duraklatıldı") }
+            }
+            panelFilms.visibility == View.VISIBLE && filmPlayerContainer.visibility == View.VISIBLE -> {
+                filmPlayer?.pause()
+                currentFilmItem?.let { carMediaSession?.updatePlayback(false, it.name, "Sinema • Duraklatıldı") }
+            }
+        }
+    }
+
+    private fun handleHardwareMediaToggle() {
+        when {
+            panelTv.visibility == View.VISIBLE -> {
+                if (exoPlayer?.isPlaying == true) handleHardwareMediaPause() else handleHardwareMediaPlay()
+            }
+            panelRadio.visibility == View.VISIBLE -> {
+                if (radioPlayer?.isPlaying == true) handleHardwareMediaPause() else handleHardwareMediaPlay()
+            }
+            panelFilms.visibility == View.VISIBLE && filmPlayerContainer.visibility == View.VISIBLE -> {
+                if (filmPlayer?.isPlaying == true) handleHardwareMediaPause() else handleHardwareMediaPlay()
+            }
+        }
     }
 
     private fun refreshVersionUi() {
@@ -826,12 +936,13 @@ class KokpitController(private val context: Context, private val rootView: View)
     }
 
     // =========================================================
-    // GÜÇLÜ & HASSAS MEDYA SES KONTROLÜ
+    // TÜM EKRANLARDA SENKRON MEDYA SES KONTROLÜ (TV, HUD, FİLM, RADYO, WEB)
     // =========================================================
     private fun setupVolumeControls() {
         val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
         seekTvVolume.max = maxVol
         seekWebVolume.max = maxVol
+        seekRadioVolume.max = maxVol
         syncVolumeUi()
 
         val seekListener = object : SeekBar.OnSeekBarChangeListener {
@@ -843,15 +954,18 @@ class KokpitController(private val context: Context, private val rootView: View)
         }
         seekTvVolume.setOnSeekBarChangeListener(seekListener)
         seekWebVolume.setOnSeekBarChangeListener(seekListener)
+        seekRadioVolume.setOnSeekBarChangeListener(seekListener)
 
         val stepDown = View.OnClickListener {
             val cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
             setHardwareVolumeStep((cur - 1).coerceAtLeast(0))
+            if (isFullscreen) showFullscreenHud()
         }
         val stepUp = View.OnClickListener {
             val cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
             val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
             setHardwareVolumeStep((cur + 1).coerceAtMost(max))
+            if (isFullscreen) showFullscreenHud()
         }
         val muteToggle = View.OnClickListener {
             val cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
@@ -864,21 +978,35 @@ class KokpitController(private val context: Context, private val rootView: View)
                 isMuted = true
                 setHardwareVolumeStep(0)
             }
+            if (isFullscreen) showFullscreenHud()
         }
-        btnTvVolDown.setOnClickListener(stepDown); btnWebVolDown.setOnClickListener(stepDown)
-        btnTvVolUp.setOnClickListener(stepUp); btnWebVolUp.setOnClickListener(stepUp)
-        btnTvMute.setOnClickListener(muteToggle); btnWebMute.setOnClickListener(muteToggle)
+
+        for (b in listOf(btnTvVolDown, btnWebVolDown, btnHudVolDown, btnFilmVolDown, btnRadioVolDown)) {
+            b.setOnClickListener(stepDown)
+        }
+        for (b in listOf(btnTvVolUp, btnWebVolUp, btnHudVolUp, btnFilmVolUp, btnRadioVolUp)) {
+            b.setOnClickListener(stepUp)
+        }
+        for (b in listOf(btnTvMute, btnWebMute, btnHudMute, btnFilmMute, btnRadioMute)) {
+            b.setOnClickListener(muteToggle)
+        }
     }
 
     private fun syncVolumeUi() {
         val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
         val cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).coerceIn(0, max)
         val pct = ((cur * 100f) / max).toInt().coerceIn(0, 100)
-        seekTvVolume.max = max; seekWebVolume.max = max
-        seekTvVolume.progress = cur; seekWebVolume.progress = cur
-        txtTvVolPercent.text = "%$pct"; txtWebVolPercent.text = "%$pct"
+        seekTvVolume.max = max; seekWebVolume.max = max; seekRadioVolume.max = max
+        seekTvVolume.progress = cur; seekWebVolume.progress = cur; seekRadioVolume.progress = cur
+        val pctText = "%$pct"
+        txtTvVolPercent.text = pctText
+        txtWebVolPercent.text = pctText
+        txtHudVolPercent.text = pctText
+        txtFilmVolPercent.text = pctText
+        txtRadioVolPercent.text = pctText
         val icon = if (cur == 0) "🔇" else "🔊"
-        btnTvMute.text = icon; btnWebMute.text = icon
+        btnTvMute.text = icon; btnWebMute.text = icon; btnHudMute.text = icon
+        btnFilmMute.text = icon; btnRadioMute.text = icon
     }
 
     private fun setHardwareVolumeStep(step: Int) {
@@ -958,6 +1086,15 @@ class KokpitController(private val context: Context, private val rootView: View)
 
         // Pro TV Kontrolleri
         btnQuickAddIptv.setOnClickListener { openAppById("settings") }
+        btnToggleChannelList.setOnClickListener {
+            isChannelListVisible = !isChannelListVisible
+            channelListPanel.visibility = if (isChannelListVisible) View.VISIBLE else View.GONE
+            val pad = (8 * context.resources.displayMetrics.density).toInt()
+            val lp = tvPlayerColumn.layoutParams as LinearLayout.LayoutParams
+            lp.rightMargin = if (isChannelListVisible) pad else 0
+            tvPlayerColumn.layoutParams = lp
+            btnToggleChannelList.text = if (isChannelListVisible) "☰ Liste" else "☰ Aç"
+        }
         btnSearchKb.setOnClickListener { carKeyboard.showForEditText(editChannelSearch) }
         btnCategoryFilter.setOnClickListener { showCategoryPicker() }
         btnQualityMode.setOnClickListener { cycleQualityMode() }
@@ -971,10 +1108,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         }
         btnFullscreen.setOnClickListener { toggleTvFullscreen(true) }
         btnExitFullscreen.setOnClickListener { toggleTvFullscreen(false) }
-        btnPlayPauseTv.setOnClickListener {
-            val p = exoPlayer ?: return@setOnClickListener
-            if (p.isPlaying) { p.pause(); btnPlayPauseTv.text = "▶" } else { p.play(); btnPlayPauseTv.text = "⏸" }
-        }
+        btnPlayPauseTv.setOnClickListener { handleHardwareMediaToggle() }
         btnFavCurrent.setOnClickListener {
             currentPlayingChannel?.let { toggleFavorite(it) }
                 ?: Toast.makeText(context, "Önce bir kanal seçin.", Toast.LENGTH_SHORT).show()
@@ -1030,9 +1164,9 @@ class KokpitController(private val context: Context, private val rootView: View)
             if (rp == null) {
                 if (filteredRadios.isNotEmpty()) playRadioAt(0)
             } else if (rp.isPlaying) {
-                rp.pause(); btnRadioPlayPause.text = "▶"; txtRadioStatus.text = "⏸ Duraklatıldı"
+                handleHardwareMediaPause()
             } else {
-                rp.play(); btnRadioPlayPause.text = "⏸"; txtRadioStatus.text = "🔴 Canlı Yayında"
+                handleHardwareMediaPlay()
             }
         }
         btnRadioFav.setOnClickListener {
@@ -1163,1749 +1297,4 @@ class KokpitController(private val context: Context, private val rootView: View)
         }
         btnSetOrientAuto.setOnClickListener { saveAndApplyOrientation("auto") }
         btnSetOrientLand.setOnClickListener { saveAndApplyOrientation("landscape") }
-        btnSetOrientPort.setOnClickListener { saveAndApplyOrientation("portrait") }
-        btnSaveFilmM3u.setOnClickListener {
-            val url = editFilmM3uUrl.text.toString().trim().ifEmpty { RadioCatalog.DEFAULT_FILM_M3U_URL }
-            getProfilePrefs().edit().putString("film_m3u_url", url).apply()
-            allFilms.clear()
-            Toast.makeText(context, "Sinema M3U listesi kaydedildi!", Toast.LENGTH_SHORT).show()
-        }
-        btnGoogleSignIn.setOnClickListener {
-            val mail = licenseManager.getLoggedInEmail() ?: ""
-            openAppById("chrome")
-            webView.loadUrl("https://accounts.google.com/ServiceLogin?Email=${Uri.encode(mail)}")
-        }
-        btnSaveGlobalAppName.setOnClickListener {
-            if (!licenseManager.isAdmin(licenseManager.getLoggedInEmail())) return@setOnClickListener
-            val newName = editGlobalAppName.text.toString().trim()
-            if (newName.isEmpty()) { Toast.makeText(context, "Geçerli bir uygulama adı girin.", Toast.LENGTH_SHORT).show(); return@setOnClickListener }
-            if (licenseManager.setAppName(newName)) {
-                refreshAppNameUi()
-                licenseManager.pushAppNameToCloud(newName) { _, msg ->
-                    mainHandler.post { Toast.makeText(context, msg, Toast.LENGTH_LONG).show() }
-                }
-            }
-        }
-        btnSaveRemoteSyncUrl.setOnClickListener {
-            if (!licenseManager.isAdmin(licenseManager.getLoggedInEmail())) return@setOnClickListener
-            licenseManager.setRemoteConfigUrl(editRemoteSyncUrl.text.toString())
-            Toast.makeText(context, "Bulut senkronizasyon URL'si kaydedildi!", Toast.LENGTH_SHORT).show()
-        }
-        btnSaveKokpit.setOnClickListener {
-            if (!licenseManager.isAdmin(licenseManager.getLoggedInEmail())) return@setOnClickListener
-            val url = editKokpitUrl.text.toString().trim()
-            if (url.isNotEmpty()) {
-                getProfilePrefs().edit().putString("kokpit_url", url).apply()
-                Toast.makeText(context, "Özel Kokpit linki kaydedildi!", Toast.LENGTH_SHORT).show()
-            }
-        }
-        btnResetDefaults.setOnClickListener {
-            playlists.clear(); addDefaultPlaylists(); savePlaylists(); renderSettingsPlaylists()
-            allChannels.clear()
-            Toast.makeText(context, "Hazır Türk TV listeleri geri yüklendi!", Toast.LENGTH_SHORT).show()
-        }
-
-        if (!isPhoneDevice) {
-            val autoKbFields = listOf(
-                editChannelSearch, editFilmSearch, editRadioSearch, editFilmM3uUrl,
-                editWebUrl, editM3uName, editM3uUrl,
-                editXtreamName, editXtreamServer, editXtreamUser, editXtreamPass,
-                editLicenseKey, editAdminTargetEmail, editAdminNote, editAdminSearch,
-                editGlobalAppName, editRemoteSyncUrl, editKokpitUrl, editGateLicKey
-            )
-            for (et in autoKbFields) et.setOnClickListener { carKeyboard.showForEditText(et) }
-        }
-    }
-
-    private fun navigateWebInput() {
-        val q = editWebUrl.text.toString().trim()
-        if (q.isNotEmpty()) {
-            val target = if (q.contains(".") && !q.contains(" ")) {
-                if (q.startsWith("http")) q else "https://$q"
-            } else "https://www.google.com/search?q=${Uri.encode(q)}"
-            webView.loadUrl(target)
-        }
-    }
-
-    private fun handleGlobalBack() {
-        carKeyboard.hide()
-        if (fullscreenWebContainer.visibility == View.VISIBLE) { exitWebFullscreen(); return }
-        if (panelFilms.visibility == View.VISIBLE && filmPlayerContainer.visibility == View.VISIBLE) { closeFilmPlayer(); return }
-        if (isFullscreen) { toggleTvFullscreen(false); return }
-        if (panelWeb.visibility == View.VISIBLE && webView.canGoBack()) { webView.goBack(); return }
-        if (navHistory.isNotEmpty()) {
-            val prevId = navHistory.removeAt(navHistory.lastIndex)
-            if (prevId == "home") showHomeGrid() else openAppById(prevId, recordHistory = false)
-        } else showHomeGrid()
-    }
-
-    private fun closeApplicationCleanly() {
-        release()
-        if (context is Activity) {
-            context.finishAffinity()
-        } else {
-            try { context.javaClass.getMethod("finish").invoke(context) } catch (_: Exception) {}
-        }
-    }
-
-    // =========================================================
-    // EKRAN GEÇİŞLERİ
-    // =========================================================
-    private fun stopAllBackgroundMedia() {
-        exitWebFullscreen(); toggleTvFullscreen(false); carKeyboard.hide()
-        if (filmPlayerContainer.visibility == View.VISIBLE) closeFilmPlayer()
-        mainHandler.removeCallbacks(restoreQualityRunnable)
-        mainHandler.removeCallbacks(hideHudRunnable)
-        exoPlayer?.stop(); exoPlayer?.clearMediaItems()
-        filmPlayer?.stop(); filmPlayer?.clearMediaItems()
-        radioPlayer?.stop(); radioPlayer?.clearMediaItems()
-        galleryPlayer?.stop(); galleryPlayer?.clearMediaItems()
-        webView.stopLoading(); webView.loadUrl("about:blank"); webView.onPause()
-
-        activeWebAppKey = ""
-        btnWebCredentials.visibility = View.GONE
-        panelTv.visibility = View.GONE; panelFilms.visibility = View.GONE; panelRadio.visibility = View.GONE
-        panelGallery.visibility = View.GONE; panelMirror.visibility = View.GONE
-        panelWeb.visibility = View.GONE; panelSettings.visibility = View.GONE
-    }
-
-    private fun animateSmoothEntry(target: View) {
-        target.alpha = 0f; target.scaleX = 0.97f; target.scaleY = 0.97f
-        target.visibility = View.VISIBLE
-        target.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(200).start()
-    }
-
-    private fun showHomeGrid() {
-        stopAllBackgroundMedia()
-        currentAppId = "home"
-        currentPlayingChannel = null
-        navHistory.clear()
-        panelWorkspace.visibility = View.GONE
-        renderHomeGrid()
-        animateSmoothEntry(panelHomeGrid)
-    }
-
-    private fun openAppById(id: String, recordHistory: Boolean = true) {
-        if (id == "exit") { closeApplicationCleanly(); return }
-        if (recordHistory && currentAppId != id) {
-            navHistory.add(currentAppId)
-            if (navHistory.size > 15) navHistory.removeAt(0)
-        }
-        currentAppId = id
-        panelHomeGrid.visibility = View.GONE
-        if (panelWorkspace.visibility != View.VISIBLE) animateSmoothEntry(panelWorkspace)
-        syncVolumeUi()
-        highlightSidebar(id)
-
-        when (id) {
-            "tv" -> { txtWorkspaceTitle.text = "Canlı TV & IPTV"; showTvPanel() }
-            "films" -> { txtWorkspaceTitle.text = "Sinema & Filmler"; showFilmsPanel() }
-            "radio" -> { txtWorkspaceTitle.text = "Canlı Radyo"; showRadioPanel() }
-            "gallery" -> { txtWorkspaceTitle.text = "Galeri"; showGalleryPanel() }
-            "mirror" -> { txtWorkspaceTitle.text = "Ekran Yansıtma"; showMirrorPanel() }
-            "kokpit" -> {
-                txtWorkspaceTitle.text = "Özel Kokpit"
-                val url = getProfilePrefs().getString("kokpit_url", "https://veloce-auto.ai.studio") ?: "https://veloce-auto.ai.studio"
-                openWeb(url, showBar = false, appKey = "")
-            }
-            "settings" -> { txtWorkspaceTitle.text = "Ayarlar"; showSettingsPanel(0) }
-            else -> {
-                val app = allAppDefinitions[id] ?: return
-                txtWorkspaceTitle.text = app.title
-                val showAddr = (id == "chrome")
-                val credKey = if (app.supportsCredentials) id else ""
-                openWeb(app.url, showBar = showAddr, appKey = credKey)
-            }
-        }
-    }
-
-    // =========================================================
-    // DİNAMİK SOL MENÜ & TEMA UYGULAMA
-    // =========================================================
-    private fun rebuildSidebarButtons() {
-        val density = context.resources.displayMetrics.density
-        sidebarButtonsContainer.removeAllViews()
-        sidebarButtonMap.clear()
-
-        for (tile in appTiles) {
-            val btn = Button(context).apply {
-                text = tile.title
-                textSize = 9f; isAllCaps = false; setPadding(4, 2, 4, 2); maxLines = 2
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, (44 * density).toInt()
-                ).apply { bottomMargin = (4 * density).toInt() }
-                setOnClickListener { openAppById(tile.id) }
-            }
-            sidebarButtonMap[tile.id] = btn
-            sidebarButtonsContainer.addView(btn)
-        }
-        highlightSidebar(currentAppId)
-    }
-
-    private fun highlightSidebar(activeId: String) {
-        val pack = currentPack()
-        for ((id, btn) in sidebarButtonMap) {
-            if (id == activeId) {
-                btn.background = ThemeEngine.accentButton3D(context, pack, 10f); btn.setTextColor(0xFFFFFFFF.toInt())
-            } else if (id == "exit") {
-                btn.background = ThemeEngine.roundedBox(context, 0xFF991B1B.toInt(), 0xFFEF4444.toInt(), 10f)
-                btn.setTextColor(0xFFFFFFFF.toInt())
-            } else {
-                btn.background = ThemeEngine.card3D(context, pack, 10f); btn.setTextColor(pack.textPrimary)
-            }
-        }
-    }
-
-    private fun applyTheme() {
-        val pack = currentPack()
-        rootKokpitFrame.setBackgroundColor(pack.bgMain)
-
-        homeTopBar.background = ThemeEngine.card3D(context, pack, 14f)
-        txtHomeClock.setTextColor(pack.textPrimary)
-        refreshAppNameUi()
-        txtHomeTitle.setTextColor(pack.accent)
-        txtHomeLicenseBadge.background = ThemeEngine.roundedBox(context, pack.inputBg, pack.accent, 8f)
-        txtHomeLicenseBadge.setTextColor(pack.accent)
-
-        styleCardBtn(btnOrientHome, pack); styleCardBtn(btnThemeHome, pack)
-        updateOrientButton(); updateEditModeUi()
-
-        workspaceTopBar.setBackgroundColor(pack.topBarBg)
-        topBarDivider.setBackgroundColor(pack.cardBorder)
-        sidebarContainer.setBackgroundColor(pack.sidebarBg)
-        sidebarDivider.setBackgroundColor(pack.cardBorder)
-        txtClock.setTextColor(pack.textPrimary)
-        txtWorkspaceTitle.setTextColor(pack.textPrimary)
-
-        styleCardBtn(btnGlobalBack, pack)
-        btnGlobalHome.background = ThemeEngine.accentButton3D(context, pack, 10f)
-        btnWebCredentials.background = ThemeEngine.accentButton3D(context, pack, 10f)
-        styleCardBtn(btnGlobalKeyboard, pack)
-        rebuildSidebarButtons()
-
-        // Pro TV Stilleri
-        txtNowPlaying.setTextColor(pack.textPrimary)
-        styleCardBtn(btnFavCurrent, pack); styleCardBtn(btnQualityMode, pack); styleCardBtn(btnResizeMode, pack)
-        btnQuickAddIptv.background = ThemeEngine.accentButton3D(context, pack, 10f)
-        playerBottomBar.background = ThemeEngine.card3D(context, pack, 12f)
-        styleCardBtn(btnPrevChannel, pack)
-        btnPlayPauseTv.background = ThemeEngine.accentButton3D(context, pack, 10f)
-        styleCardBtn(btnNextChannel, pack)
-        styleCardBtn(btnTvMute, pack); styleCardBtn(btnTvVolDown, pack); styleCardBtn(btnTvVolUp, pack)
-        txtTvVolPercent.setTextColor(pack.textPrimary)
-        btnFullscreen.background = ThemeEngine.accentButton3D(context, pack, 10f)
-        styleInput(editChannelSearch, pack); styleCardBtn(btnSearchKb, pack)
-        styleCardBtn(btnCategoryFilter, pack)
-        for (hb in listOf(btnHudPrev, btnHudBackCh, btnHudFav, btnHudNext)) {
-            hb.background = ThemeEngine.card3D(context, pack, 8f); hb.setTextColor(pack.textPrimary)
-        }
-        updateQualityLabel(); updateCurrentFavButton()
-
-        // Sinema Stilleri
-        styleInput(editFilmSearch, pack); styleCardBtn(btnFilmSearchKb, pack)
-        styleCardBtn(btnFilmCategory, pack)
-        btnFilmRefresh.background = ThemeEngine.accentButton3D(context, pack, 10f)
-        txtFilmStatus.setTextColor(pack.textSecondary)
-
-        // Radyo Stilleri
-        radioNowCard.background = ThemeEngine.card3D(context, pack, 16f, true)
-        txtRadioNowName.setTextColor(pack.textPrimary)
-        txtRadioNowGroup.setTextColor(pack.textSecondary)
-        txtRadioStatus.background = ThemeEngine.roundedBox(context, pack.inputBg, pack.accent, 12f)
-        txtRadioStatus.setTextColor(pack.accent)
-        styleCardBtn(btnRadioPrev, pack); styleCardBtn(btnRadioNext, pack); styleCardBtn(btnRadioFav, pack)
-        btnRadioPlayPause.background = ThemeEngine.accentButton3D(context, pack, 14f)
-        styleInput(editRadioSearch, pack); styleCardBtn(btnRadioSearchKb, pack); styleCardBtn(btnRadioCategory, pack)
-        updateRadioFavButton()
-
-        webBottomMediaBar.setBackgroundColor(pack.topBarBg)
-        styleCardBtn(btnWebMute, pack); styleCardBtn(btnWebVolDown, pack); styleCardBtn(btnWebVolUp, pack)
-        txtWebVolPercent.setTextColor(pack.textPrimary)
-
-        btnGalRefresh.background = ThemeEngine.accentButton3D(context, pack, 10f)
-        txtMirrorStatus.setTextColor(pack.textPrimary)
-        btnStartMirror.background = ThemeEngine.accentButton3D(context, pack, 10f)
-        styleCardBtn(btnStopMirror, pack)
-        mirrorPhoneInfoCard.background = ThemeEngine.card3D(context, pack, 14f)
-        txtMirrorPhoneMsg.setTextColor(pack.textSecondary)
-
-        browserBar.setBackgroundColor(pack.topBarBg)
-        styleCardBtn(btnWebBack, pack); styleCardBtn(btnWebReload, pack)
-        styleInput(editWebUrl, pack); styleCardBtn(btnWebKb, pack)
-        btnWebGo.background = ThemeEngine.accentButton3D(context, pack, 10f)
-
-        val inputs = listOf(
-            editM3uName, editM3uUrl, editXtreamName, editXtreamServer, editXtreamUser, editXtreamPass,
-            editLicenseKey, editAdminTargetEmail, editAdminNote, editAdminSearch,
-            editFilmM3uUrl, editGlobalAppName, editRemoteSyncUrl, editKokpitUrl, editGateLicKey
-        )
-        for (inp in inputs) styleInput(inp, pack)
-
-        btnAddM3u.background = ThemeEngine.accentButton3D(context, pack, 10f)
-        btnAddXtream.background = ThemeEngine.accentButton3D(context, pack, 10f)
-        styleCardBtn(btnLicKb, pack)
-        btnActivateLicense.background = ThemeEngine.accentButton3D(context, pack, 10f)
-        styleCardBtn(btnLogoutAccount, pack)
-        btnAdminGenerateKey.background = ThemeEngine.accentButton3D(context, pack, 10f)
-        styleCardBtn(btnAdminRefresh, pack); styleCardBtn(btnAdminSearchKb, pack)
-        styleCardBtn(btnAdminPrevPage, pack); styleCardBtn(btnAdminNextPage, pack)
-
-        // Güncelleme Kartı Stilleri
-        updateCardBox.background = ThemeEngine.roundedBox(context, pack.inputBg, pack.accent, 12f)
-        txtUpdateVersionInfo.setTextColor(pack.textPrimary)
-        txtUpdateStatus.setTextColor(pack.textSecondary)
-        btnCheckUpdate.background = ThemeEngine.accentButton3D(context, pack, 10f)
-
-        btnSaveFilmM3u.background = ThemeEngine.accentButton3D(context, pack, 10f)
-        btnGoogleSignIn.background = ThemeEngine.accentButton3D(context, pack, 10f)
-        btnSaveGlobalAppName.background = ThemeEngine.accentButton3D(context, pack, 10f)
-        styleCardBtn(btnSaveRemoteSyncUrl, pack)
-        btnSaveKokpit.background = ThemeEngine.accentButton3D(context, pack, 10f)
-        styleCardBtn(btnResetDefaults, pack)
-        styleCardBtn(btnSetOrientAuto, pack); styleCardBtn(btnSetOrientLand, pack); styleCardBtn(btnSetOrientPort, pack)
-
-        secXtreamBox.background = ThemeEngine.card3D(context, pack, 14f)
-        licStatusCard.background = ThemeEngine.card3D(context, pack, 14f, true)
-        accountCard.background = ThemeEngine.card3D(context, pack, 14f)
-        adminPanelBox.background = ThemeEngine.card3D(context, pack, 14f)
-        secGeneralBox.background = ThemeEngine.card3D(context, pack, 14f)
-
-        for (sc in listOf(statCardTotal, statCardActive, statCardUnused, statCardExpired, statCardRevoked, statCardDeleted)) {
-            sc.background = ThemeEngine.roundedBox(context, pack.inputBg, pack.cardBorder, 10f)
-        }
-        txtStatTotal.setTextColor(pack.textPrimary)
-        txtAdminListTitle.setTextColor(pack.textPrimary)
-        txtAdminRangeInfo.setTextColor(pack.textSecondary)
-        txtAdminPageInfo.setTextColor(pack.textPrimary)
-
-        txtLicStatusTitle.setTextColor(pack.textPrimary)
-        txtLicDeviceId.setTextColor(pack.textSecondary)
-        txtLicCountdown.setTextColor(pack.accent)
-        txtAccountEmail.setTextColor(pack.textPrimary)
-        txtAdminHeader.setTextColor(pack.accent)
-        txtOrientLabel.setTextColor(pack.textPrimary)
-        txtFilmM3uLabel.setTextColor(pack.textPrimary)
-        txtAppNameLabel.setTextColor(pack.accent)
-        txtKokpitLabel.setTextColor(pack.textPrimary)
-
-        authCardBox.background = ThemeEngine.card3D(context, pack, 16f, true)
-        txtGateTitle.setTextColor(pack.textPrimary)
-        txtGateSubtitle.setTextColor(pack.textSecondary)
-        txtGateDeviceId.setTextColor(pack.accent)
-        styleCardBtn(btnGateReload, pack); styleCardBtn(btnGateWebKb, pack); styleCardBtn(btnGateLicKb, pack)
-        btnGateActivate.background = ThemeEngine.accentButton3D(context, pack, 12f)
-        styleCardBtn(btnGateSwitchEmail, pack)
-
-        carKeyboard.applyTheme(pack)
-        buildThemeButtons()
-        showSettingsTab(currentSettingsTab)
-        styleAdminPlanButtons()
-        renderHomeGrid()
-        buildPlaylistChips()
-        filterChannels(editChannelSearch.text.toString(), preserveScroll = true)
-        filmAdapter?.notifyDataSetChanged()
-        radioAdapter?.notifyDataSetChanged()
-        renderSettingsPlaylists()
-        if (licenseManager.isAdmin(licenseManager.getLoggedInEmail())) renderAdminKeys()
-    }
-
-    private fun styleCardBtn(btn: Button, pack: ThemeEngine.ThemePack) {
-        btn.background = ThemeEngine.card3D(context, pack, 10f)
-        btn.setTextColor(pack.textPrimary)
-    }
-
-    private fun styleInput(et: EditText, pack: ThemeEngine.ThemePack) {
-        et.background = ThemeEngine.roundedBox(context, pack.inputBg, pack.cardBorder, 10f)
-        et.setTextColor(pack.textPrimary)
-        et.setHintTextColor(pack.textSecondary)
-    }
-
-    private fun buildThemeButtons() {
-        val pack = currentPack()
-        themeButtonsContainer.removeAllViews()
-        for (t in ThemeEngine.themes) {
-            val active = t.id == currentThemeId
-            val btn = Button(context).apply {
-                text = if (active) "✓ ${t.name} (Aktif)" else t.name
-                isAllCaps = false; textSize = 13f
-                background = if (active) ThemeEngine.accentButton3D(context, pack, 12f) else ThemeEngine.card3D(context, pack, 12f)
-                setTextColor(if (active) 0xFFFFFFFF.toInt() else pack.textPrimary)
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, (46 * context.resources.displayMetrics.density).toInt()
-                ).apply { bottomMargin = (8 * context.resources.displayMetrics.density).toInt() }
-                setOnClickListener {
-                    currentThemeId = t.id; getProfilePrefs().edit().putString("theme_id", t.id).apply(); applyTheme()
-                }
-            }
-            themeButtonsContainer.addView(btn)
-        }
-    }
-
-    // =========================================================
-    // ANA IZGARA: SÜRÜKLE-BIRAK SIRALAMA
-    // =========================================================
-    private fun loadProfileState() {
-        val p = getProfilePrefs()
-        currentThemeId = p.getString("theme_id", "tvbox_dark") ?: "tvbox_dark"
-        currentOrientMode = p.getString("orient_mode", "auto") ?: "auto"
-        selectedMaxQuality = p.getInt("tv_max_quality", 0)
-        (context as? PhoneMainActivity)?.applyOrientationMode(currentOrientMode)
-        loadPlaylists(); loadFavorites(); loadRadioFavorites(); loadAppTilesOrder()
-    }
-
-    private fun saveAndApplyOrientation(mode: String) {
-        currentOrientMode = mode
-        getProfilePrefs().edit().putString("orient_mode", mode).apply()
-        updateOrientButton()
-        (context as? PhoneMainActivity)?.applyOrientationMode(mode)
-    }
-
-    private fun updateOrientButton() {
-        btnOrientHome.text = when (currentOrientMode) {
-            "landscape" -> "📱 Yatay"; "portrait" -> "📱 Dikey"; else -> "🔄 Oto"
-        }
-    }
-
-    fun onOrientationChanged() {
-        if (panelHomeGrid.visibility == View.VISIBLE) renderHomeGrid()
-    }
-
-    private fun loadAppTilesOrder() {
-        val defaultOrder = allAppDefinitions.keys.joinToString(",")
-        val savedOrder = getProfilePrefs().getString("home_grid_order_v3", defaultOrder)!!
-        val ids = savedOrder.split(",").filter { allAppDefinitions.containsKey(it) }.toMutableList()
-        for (k in allAppDefinitions.keys) if (!ids.contains(k)) ids.add(k)
-        appTiles.clear()
-        for (id in ids) appTiles.add(allAppDefinitions[id]!!)
-    }
-
-    private fun saveAppTilesOrder() {
-        getProfilePrefs().edit().putString("home_grid_order_v3", appTiles.joinToString(",") { it.id }).apply()
-        rebuildSidebarButtons()
-    }
-
-    private fun updateEditModeUi() {
-        val pack = currentPack()
-        if (isEditOrderMode) {
-            btnToggleEditOrder.text = "✓ Bitti"
-            btnToggleEditOrder.background = ThemeEngine.accentButton3D(context, pack, 10f)
-            btnToggleEditOrder.setTextColor(0xFFFFFFFF.toInt())
-            txtEditHint.visibility = View.VISIBLE
-        } else {
-            btnToggleEditOrder.text = "⇄ Sırala"
-            styleCardBtn(btnToggleEditOrder, pack)
-            txtEditHint.visibility = View.GONE
-        }
-    }
-
-    private fun renderHomeGrid() {
-        val pack = currentPack()
-        homeGridContainer.removeAllViews()
-        val isPortrait = context.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
-        val columns = if (isPortrait) 3 else 5
-        val rows = (appTiles.size + columns - 1) / columns
-        val density = context.resources.displayMetrics.density
-        val cardHeight = ((if (isPortrait) 118 else 122) * density).toInt()
-        val marginPx = (5 * density).toInt()
-
-        for (r in 0 until rows) {
-            val rowLayout = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, cardHeight).apply {
-                    bottomMargin = marginPx * 2
-                }
-            }
-            for (c in 0 until columns) {
-                val index = r * columns + c
-                if (index < appTiles.size) {
-                    val tile = appTiles[index]
-                    val cardView = LayoutInflater.from(context).inflate(R.layout.item_home_tile, rowLayout, false)
-                    val tileRoot = cardView.findViewById(R.id.tileRoot) as LinearLayout
-                    val tileIconImg = cardView.findViewById(R.id.tileIconImg) as ImageView
-                    val tileTitle = cardView.findViewById(R.id.tileTitle) as TextView
-
-                    tileIconImg.setImageDrawable(AppIcons.createIcon(context, tile.id))
-                    tileTitle.text = tile.title
-
-                    val selected = isEditOrderMode && index == selectedSwapIndex
-                    tileRoot.background = ThemeEngine.card3D(context, pack, 16f, selected)
-                    tileTitle.setTextColor(if (selected) pack.accent else pack.textPrimary)
-
-                    cardView.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
-                        setMargins(marginPx, 0, marginPx, 0)
-                    }
-
-                    cardView.setOnClickListener {
-                        if (isEditOrderMode) {
-                            if (selectedSwapIndex == -1) { selectedSwapIndex = index; renderHomeGrid() }
-                            else if (selectedSwapIndex == index) { selectedSwapIndex = -1; renderHomeGrid() }
-                            else {
-                                Collections.swap(appTiles, selectedSwapIndex, index)
-                                saveAppTilesOrder(); selectedSwapIndex = -1; renderHomeGrid()
-                            }
-                        } else openAppById(tile.id)
-                    }
-
-                    cardView.setOnLongClickListener { v ->
-                        val clip = ClipData("tile_idx", arrayOf(ClipDescription.MIMETYPE_TEXT_PLAIN), ClipData.Item(index.toString()))
-                        val shadow = View.DragShadowBuilder(v)
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                            v.startDragAndDrop(clip, shadow, index, 0)
-                        } else {
-                            @Suppress("DEPRECATION")
-                            v.startDrag(clip, shadow, index, 0)
-                        }
-                        true
-                    }
-
-                    cardView.setOnDragListener { _, event ->
-                        when (event.action) {
-                            DragEvent.ACTION_DRAG_ENTERED -> { tileRoot.background = ThemeEngine.card3D(context, pack, 16f, true); true }
-                            DragEvent.ACTION_DRAG_EXITED, DragEvent.ACTION_DRAG_ENDED -> { tileRoot.background = ThemeEngine.card3D(context, pack, 16f, false); true }
-                            DragEvent.ACTION_DROP -> {
-                                val fromIdx = event.localState as? Int ?: return@setOnDragListener false
-                                if (fromIdx in appTiles.indices && index in appTiles.indices && fromIdx != index) {
-                                    val moved = appTiles.removeAt(fromIdx)
-                                    appTiles.add(index, moved)
-                                    saveAppTilesOrder(); renderHomeGrid()
-                                }
-                                true
-                            }
-                            else -> true
-                        }
-                    }
-
-                    rowLayout.addView(cardView)
-                } else {
-                    val spacer = View(context)
-                    spacer.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
-                    rowLayout.addView(spacer)
-                }
-            }
-            homeGridContainer.addView(rowLayout)
-        }
-    }
-
-    // =========================================================
-    // AFİŞLİ SİNEMA / FİLMLER MODÜLÜ
-    // =========================================================
-    private fun showFilmsPanel() {
-        stopAllBackgroundMedia()
-        filmPlayerContainer.visibility = View.GONE
-        filmBrowserLayout.visibility = View.VISIBLE
-        animateSmoothEntry(panelFilms)
-        if (allFilms.isEmpty()) fetchFilmsCatalog(forceRefresh = false)
-        else filterFilms(editFilmSearch.text.toString())
-    }
-
-    private fun fetchFilmsCatalog(forceRefresh: Boolean) {
-        val url = getProfilePrefs().getString("film_m3u_url", RadioCatalog.DEFAULT_FILM_M3U_URL)
-            ?.ifBlank { RadioCatalog.DEFAULT_FILM_M3U_URL } ?: RadioCatalog.DEFAULT_FILM_M3U_URL
-        txtFilmStatus.visibility = View.VISIBLE
-        txtFilmStatus.text = "⏳ Sinema arşivi yükleniyor..."
-
-        Thread {
-            val cf = ProStreamEngine.cacheFile(context, url)
-            val cached = if (!forceRefresh) ProStreamEngine.readCache(cf) else null
-            if (cached != null) {
-                val parsed = ProStreamEngine.parseM3u(cached, "Sinema")
-                if (parsed.isNotEmpty()) {
-                    mainHandler.post {
-                        allFilms.clear(); allFilms.addAll(parsed)
-                        txtFilmStatus.visibility = View.GONE
-                        filterFilms(editFilmSearch.text.toString())
-                    }
-                }
-            }
-            try {
-                val freshText = ProStreamEngine.downloadText(url)
-                val freshList = ProStreamEngine.parseM3u(freshText, "Sinema")
-                if (freshList.isNotEmpty()) {
-                    ProStreamEngine.writeCache(cf, freshText)
-                    mainHandler.post {
-                        allFilms.clear(); allFilms.addAll(freshList)
-                        txtFilmStatus.visibility = View.GONE
-                        filterFilms(editFilmSearch.text.toString())
-                    }
-                } else if (cached == null) {
-                    mainHandler.post { txtFilmStatus.text = "⚠ Film listesi boş." }
-                }
-            } catch (_: Exception) {
-                if (cached == null) {
-                    mainHandler.post { txtFilmStatus.text = "⚠ Film listesi indirilemedi. İnterneti veya Ayarlar > Sinema linkini kontrol edin." }
-                }
-            }
-        }.start()
-    }
-
-    private fun showFilmCategoryPicker() {
-        val cats = LinkedHashSet<String>()
-        cats.add("Tüm Türler")
-        for (f in allFilms) if (f.group.isNotBlank()) cats.add(f.group)
-        val items = cats.toTypedArray()
-        AlertDialog.Builder(context)
-            .setTitle("🎬 Film Türü Seçin")
-            .setItems(items) { _, which ->
-                selectedFilmCategory = if (which == 0) "ALL" else items[which]
-                btnFilmCategory.text = if (selectedFilmCategory == "ALL") "🎬 Tüm Türler ▾" else "🎬 $selectedFilmCategory ▾"
-                filterFilms(editFilmSearch.text.toString())
-            }
-            .show()
-    }
-
-    private fun filterFilms(query: String) {
-        val q = query.trim().lowercase(Locale("tr"))
-        filteredFilms.clear()
-        for (f in allFilms) {
-            val catOk = selectedFilmCategory == "ALL" || f.group.equals(selectedFilmCategory, ignoreCase = true)
-            val qOk = q.isEmpty() || f.name.lowercase(Locale("tr")).contains(q)
-            if (catOk && qOk) filteredFilms.add(f)
-        }
-        if (filmAdapter == null) {
-            filmAdapter = object : ArrayAdapter<ProStreamEngine.StreamItem>(context, R.layout.item_film_card, filteredFilms) {
-                override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                    val view = convertView ?: LayoutInflater.from(context).inflate(R.layout.item_film_card, parent, false)
-                    val pack = currentPack()
-                    val item = filteredFilms[position]
-                    val cardRoot = view.findViewById(R.id.filmCardRoot) as LinearLayout
-                    val imgPoster = view.findViewById(R.id.imgFilmPoster) as ImageView
-                    val txtBadge = view.findViewById(R.id.txtFilmBadge) as TextView
-                    val txtTitle = view.findViewById(R.id.txtFilmTitle) as TextView
-                    val txtGroup = view.findViewById(R.id.txtFilmGroup) as TextView
-
-                    cardRoot.background = ThemeEngine.roundedBox(context, pack.cardBg, pack.cardBorder, 10f)
-                    txtTitle.setTextColor(pack.textPrimary)
-                    txtGroup.setTextColor(pack.textSecondary)
-                    txtTitle.text = item.name
-                    txtGroup.text = item.group
-                    txtBadge.text = if (item.group.isNotEmpty()) item.group.take(10) else "HD"
-
-                    if (item.logo.isNotEmpty()) {
-                        try {
-                            Glide.with(context.applicationContext).load(item.logo).into(imgPoster)
-                        } catch (_: Throwable) {
-                            imgPoster.setImageDrawable(AppIcons.createIcon(context, "films"))
-                        }
-                    } else {
-                        imgPoster.setImageDrawable(AppIcons.createIcon(context, "films"))
-                    }
-                    return view
-                }
-            }
-            gridFilms.adapter = filmAdapter
-        } else {
-            filmAdapter?.notifyDataSetChanged()
-        }
-    }
-
-    private fun ensureFilmPlayer(): ExoPlayer {
-        filmPlayer?.let { return it }
-        val p = ProStreamEngine.createFastPlayer(context, filmHttpFactory)
-        p.addListener(object : Player.Listener {
-            override fun onPlayerError(error: PlaybackException) {
-                val item = currentFilmItem ?: return
-                if (!filmTriedHls) {
-                    filmTriedHls = true
-                    startFilmAttempt(item, forceHls = true)
-                } else {
-                    Toast.makeText(context, "Film açılamadı: ${item.name}", Toast.LENGTH_SHORT).show()
-                }
-            }
-        })
-        filmPlayerView.player = p
-        filmPlayer = p
-        return p
-    }
-
-    private fun playFilmItem(item: ProStreamEngine.StreamItem) {
-        currentFilmItem = item
-        txtFilmPlayingTitle.text = "🎬 ${item.name}"
-        workspaceTopBar.visibility = View.GONE; topBarDivider.visibility = View.GONE
-        sidebarContainer.visibility = View.GONE; sidebarDivider.visibility = View.GONE
-        filmBrowserLayout.visibility = View.GONE
-        filmPlayerContainer.visibility = View.VISIBLE
-
-        val hls = ProStreamEngine.looksHls(item.url)
-        filmTriedHls = hls
-        startFilmAttempt(item, forceHls = hls)
-    }
-
-    private fun startFilmAttempt(item: ProStreamEngine.StreamItem, forceHls: Boolean) {
-        filmHttpFactory.setUserAgent(item.userAgent.ifEmpty { ProStreamEngine.DEFAULT_UA })
-        val headers = HashMap<String, String>()
-        if (item.referer.isNotEmpty()) headers["Referer"] = item.referer
-        filmHttpFactory.setDefaultRequestProperties(headers)
-        val p = ensureFilmPlayer()
-        p.setMediaSource(ProStreamEngine.buildMediaSource(context, filmHttpFactory, item.url, forceHls))
-        p.prepare()
-        p.play()
-    }
-
-    private fun closeFilmPlayer() {
-        filmPlayer?.stop(); filmPlayer?.clearMediaItems()
-        filmPlayerContainer.visibility = View.GONE
-        filmBrowserLayout.visibility = View.VISIBLE
-        workspaceTopBar.visibility = View.VISIBLE; topBarDivider.visibility = View.VISIBLE
-        sidebarContainer.visibility = View.VISIBLE; sidebarDivider.visibility = View.VISIBLE
-    }
-
-    // =========================================================
-    // CANLI RADYO MODÜLÜ
-    // =========================================================
-    private fun loadRadioFavorites() {
-        val jsonStr = getProfilePrefs().getString("favorite_radios_json", null)
-        favoriteRadioUrls.clear()
-        if (jsonStr != null) {
-            try {
-                val arr = JSONArray(jsonStr)
-                for (i in 0 until arr.length()) favoriteRadioUrls.add(arr.getString(i))
-            } catch (_: Exception) {}
-        }
-    }
-
-    private fun saveRadioFavorites() {
-        val arr = JSONArray()
-        for (u in favoriteRadioUrls) arr.put(u)
-        getProfilePrefs().edit().putString("favorite_radios_json", arr.toString()).apply()
-    }
-
-    private fun toggleRadioFavorite(station: ProStreamEngine.StreamItem) {
-        if (!favoriteRadioUrls.remove(station.url)) {
-            favoriteRadioUrls.add(station.url)
-            Toast.makeText(context, "⭐ ${station.name} favorilere eklendi!", Toast.LENGTH_SHORT).show()
-        } else {
-            Toast.makeText(context, "${station.name} favorilerden çıkarıldı.", Toast.LENGTH_SHORT).show()
-        }
-        saveRadioFavorites()
-        updateRadioFavButton()
-        filterRadios(editRadioSearch.text.toString())
-    }
-
-    private fun updateRadioFavButton() {
-        val st = currentRadioItem
-        if (st != null && favoriteRadioUrls.contains(st.url)) {
-            btnRadioFav.text = "★"; btnRadioFav.setTextColor(0xFFF59E0B.toInt())
-        } else {
-            btnRadioFav.text = "☆"; btnRadioFav.setTextColor(currentPack().textPrimary)
-        }
-    }
-
-    private fun showRadioPanel() {
-        stopAllBackgroundMedia()
-        animateSmoothEntry(panelRadio)
-        filterRadios(editRadioSearch.text.toString())
-        if (currentRadioItem == null && filteredRadios.isNotEmpty()) {
-            val lastUrl = getProfilePrefs().getString("last_radio_url", "") ?: ""
-            val idx = if (lastUrl.isNotEmpty()) filteredRadios.indexOfFirst { it.url == lastUrl } else 0
-            playRadioAt(if (idx >= 0) idx else 0)
-        }
-    }
-
-    private fun showRadioCategoryPicker() {
-        val cats = LinkedHashSet<String>()
-        cats.add("Tüm İstasyonlar")
-        cats.add("⭐ Favoriler")
-        for (r in allRadios) if (r.group.isNotBlank()) cats.add(r.group)
-        val items = cats.toTypedArray()
-        AlertDialog.Builder(context)
-            .setTitle("📻 Radyo Kategorisi")
-            .setItems(items) { _, which ->
-                selectedRadioCategory = when (which) {
-                    0 -> "ALL"
-                    1 -> "FAV"
-                    else -> items[which]
-                }
-                btnRadioCategory.text = "📂 ${items[which]} ▾"
-                filterRadios(editRadioSearch.text.toString())
-            }
-            .show()
-    }
-
-    private fun filterRadios(query: String) {
-        val q = query.trim().lowercase(Locale("tr"))
-        val matched = allRadios.filter { st ->
-            val catOk = when (selectedRadioCategory) {
-                "ALL" -> true
-                "FAV" -> favoriteRadioUrls.contains(st.url)
-                else -> st.group.equals(selectedRadioCategory, ignoreCase = true)
-            }
-            val qOk = q.isEmpty() || st.name.lowercase(Locale("tr")).contains(q)
-            catOk && qOk
-        }.sortedByDescending { favoriteRadioUrls.contains(it.url) }
-
-        filteredRadios.clear()
-        filteredRadios.addAll(matched)
-        currentRadioIndex = filteredRadios.indexOfFirst { it.url == currentRadioItem?.url }
-
-        if (radioAdapter == null) {
-            radioAdapter = object : ArrayAdapter<ProStreamEngine.StreamItem>(context, R.layout.item_channel_row, filteredRadios) {
-                override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                    val view = convertView ?: LayoutInflater.from(context).inflate(R.layout.item_channel_row, parent, false)
-                    val pack = currentPack()
-                    val item = filteredRadios[position]
-                    val rowRoot = view.findViewById(R.id.channelRowRoot) as LinearLayout
-                    val txtBadge = view.findViewById(R.id.txtChBadge) as TextView
-                    val imgLogo = view.findViewById(R.id.imgChLogo) as ImageView
-                    val txtName = view.findViewById(R.id.txtChName) as TextView
-                    val txtSub = view.findViewById(R.id.txtChSub) as TextView
-                    val btnStar = view.findViewById(R.id.btnFavStar) as TextView
-
-                    val isPlaying = currentRadioItem?.url == item.url
-                    if (isPlaying) {
-                        rowRoot.background = ThemeEngine.accentButton3D(context, pack, 10f)
-                        txtName.setTextColor(0xFFFFFFFF.toInt()); txtSub.setTextColor(0xFFE2E8F0.toInt())
-                    } else {
-                        rowRoot.background = ThemeEngine.roundedBox(context, pack.cardBg, pack.cardBorder, 10f)
-                        txtName.setTextColor(pack.textPrimary); txtSub.setTextColor(pack.textSecondary)
-                    }
-                    imgLogo.visibility = View.GONE
-                    txtBadge.visibility = View.VISIBLE
-                    txtBadge.background = ThemeEngine.roundedBox(context, 0xFF0EA5E9.toInt(), 0xFF0369A1.toInt(), 8f)
-                    txtBadge.text = "FM"
-                    txtName.text = if (isPlaying) "🔊 ${item.name}" else item.name
-                    txtSub.text = item.group
-
-                    val fav = favoriteRadioUrls.contains(item.url)
-                    btnStar.text = if (fav) "★" else "☆"
-                    btnStar.setTextColor(if (fav) 0xFFF59E0B.toInt() else if (isPlaying) 0xFFFFFFFF.toInt() else pack.textSecondary)
-                    btnStar.setOnClickListener { toggleRadioFavorite(item) }
-                    return view
-                }
-            }
-            listRadioStations.adapter = radioAdapter
-        } else {
-            radioAdapter?.notifyDataSetChanged()
-        }
-    }
-
-    private fun ensureRadioPlayer(): ExoPlayer {
-        radioPlayer?.let { return it }
-        val p = ProStreamEngine.createFastPlayer(context, radioHttpFactory)
-        p.addListener(object : Player.Listener {
-            override fun onPlaybackStateChanged(state: Int) {
-                when (state) {
-                    Player.STATE_BUFFERING -> txtRadioStatus.text = "⏳ Bağlanıyor..."
-                    Player.STATE_READY -> { txtRadioStatus.text = "🔴 Canlı Yayında"; btnRadioPlayPause.text = "⏸" }
-                    Player.STATE_ENDED -> { txtRadioStatus.text = "● Yayın Durdu"; btnRadioPlayPause.text = "▶" }
-                }
-            }
-            override fun onPlayerError(error: PlaybackException) {
-                txtRadioStatus.text = "⚠ İstasyon açılamadı"
-                btnRadioPlayPause.text = "▶"
-            }
-        })
-        radioPlayer = p
-        return p
-    }
-
-    private fun playRadioAt(pos: Int) {
-        if (pos !in filteredRadios.indices) return
-        currentRadioIndex = pos
-        val st = filteredRadios[pos]
-        currentRadioItem = st
-        getProfilePrefs().edit().putString("last_radio_url", st.url).apply()
-
-        txtRadioNowName.text = st.name
-        txtRadioNowGroup.text = st.group
-        txtRadioStatus.text = "⏳ Bağlanıyor..."
-        btnRadioPlayPause.text = "⏸"
-        updateRadioFavButton()
-        radioAdapter?.notifyDataSetChanged()
-
-        val p = ensureRadioPlayer()
-        val hls = ProStreamEngine.looksHls(st.url)
-        p.setMediaSource(ProStreamEngine.buildMediaSource(context, radioHttpFactory, st.url, hls))
-        p.prepare()
-        p.play()
-    }
-
-    private fun zapRadio(step: Int) {
-        if (filteredRadios.isEmpty()) return
-        val next = if (currentRadioIndex < 0) 0 else (currentRadioIndex + step + filteredRadios.size) % filteredRadios.size
-        playRadioAt(next)
-    }
-
-    // =========================================================
-    // EKRAN YANSITMA
-    // =========================================================
-    private fun setupMirrorSurface() {
-        mirrorSurfaceView.holder.addCallback(object : SurfaceHolder.Callback {
-            override fun surfaceCreated(holder: SurfaceHolder) {
-                if (!isPhoneDevice && ScreenMirrorManager.isRunning()) {
-                    ScreenMirrorManager.attachSurface(
-                        holder.surface, mirrorSurfaceView.width, mirrorSurfaceView.height,
-                        context.resources.displayMetrics.densityDpi
-                    )
-                }
-            }
-            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-                if (!isPhoneDevice && ScreenMirrorManager.isRunning()) {
-                    ScreenMirrorManager.attachSurface(holder.surface, width, height, context.resources.displayMetrics.densityDpi)
-                }
-            }
-            override fun surfaceDestroyed(holder: SurfaceHolder) { ScreenMirrorManager.detachSurface() }
-        })
-    }
-
-    private fun showMirrorPanel() {
-        stopAllBackgroundMedia(); animateSmoothEntry(panelMirror); refreshMirrorUi()
-    }
-
-    fun refreshMirrorUi() {
-        if (isPhoneDevice) {
-            mirrorSurfaceView.visibility = View.GONE; mirrorPhoneInfoCard.visibility = View.VISIBLE
-            txtMirrorStatus.text = if (ScreenMirrorManager.isRunning()) "🟢 Araç Ekranına Yansıtılıyor" else "📲 Ekran Yansıtma Hazır"
-        } else {
-            mirrorPhoneInfoCard.visibility = View.GONE; mirrorSurfaceView.visibility = View.VISIBLE
-            if (ScreenMirrorManager.isRunning()) {
-                txtMirrorStatus.text = "🟢 Canlı Ekran Yansıtma Aktif"
-                if (mirrorSurfaceView.holder.surface.isValid) {
-                    ScreenMirrorManager.attachSurface(
-                        mirrorSurfaceView.holder.surface, mirrorSurfaceView.width, mirrorSurfaceView.height,
-                        context.resources.displayMetrics.densityDpi
-                    )
-                }
-            } else txtMirrorStatus.text = "📲 Telefondan 'Yansıtmayı Başlat'a dokunun"
-        }
-    }
-
-    // =========================================================
-    // PRO CANLI TV MOTORU
-    // =========================================================
-    private fun cycleQualityMode() {
-        val curIdx = qualityOptions.indexOf(selectedMaxQuality).coerceAtLeast(0)
-        selectedMaxQuality = qualityOptions[(curIdx + 1) % qualityOptions.size]
-        getProfilePrefs().edit().putInt("tv_max_quality", selectedMaxQuality).apply()
-        updateQualityLabel()
-        exoPlayer?.let { ProStreamEngine.applyQuality(it, selectedMaxQuality, forceLowestForFastStart = false) }
-        Toast.makeText(context, "Yayın Kalitesi: ${qualityLabelText()}", Toast.LENGTH_SHORT).show()
-    }
-
-    private fun qualityLabelText(): String = if (selectedMaxQuality == 0) "Oto" else "${selectedMaxQuality}p"
-
-    private fun updateQualityLabel() { btnQualityMode.text = "⚙ ${qualityLabelText()}" }
-
-    private fun toggleTvFullscreen(full: Boolean) {
-        isFullscreen = full
-        val vis = if (full) View.GONE else View.VISIBLE
-        workspaceTopBar.visibility = vis; topBarDivider.visibility = vis
-        sidebarContainer.visibility = vis; sidebarDivider.visibility = vis
-        tvTopBar.visibility = vis; channelListPanel.visibility = vis; playerBottomBar.visibility = vis
-        btnExitFullscreen.visibility = if (full) View.VISIBLE else View.GONE
-        val pad = if (full) 0 else (8 * context.resources.displayMetrics.density).toInt()
-        panelTv.setPadding(pad, pad, pad, pad)
-        val lp = tvPlayerColumn.layoutParams as LinearLayout.LayoutParams
-        lp.rightMargin = if (full) 0 else pad
-        tvPlayerColumn.layoutParams = lp
-        if (full) {
-            playerView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FILL
-            showFullscreenHud()
-        } else {
-            hideFullscreenHud()
-        }
-    }
-
-    private fun showFullscreenHud() {
-        if (!isFullscreen) return
-        updateFullscreenHud()
-        tvFullscreenHud.visibility = View.VISIBLE
-        mainHandler.removeCallbacks(hideHudRunnable)
-        mainHandler.postDelayed(hideHudRunnable, 4500)
-    }
-
-    private fun hideFullscreenHud() {
-        mainHandler.removeCallbacks(hideHudRunnable)
-        tvFullscreenHud.visibility = View.GONE
-    }
-
-    private fun updateFullscreenHud() {
-        val ch = currentPlayingChannel ?: return
-        txtHudTitle.text = ch.name
-        val resPart = if (liveResolutionText.isNotEmpty()) "$liveResolutionText • " else ""
-        txtHudMeta.text = "${ch.group} • ${resPart}Yayında (${qualityLabelText()})"
-        btnHudFav.text = if (isFavorite(ch.url)) "★ Fav" else "☆ Fav"
-    }
-
-    private fun zapChannel(step: Int) {
-        if (filteredChannels.isEmpty()) return
-        val nextIdx = if (currentChannelIndex < 0) 0 else (currentChannelIndex + step + filteredChannels.size) % filteredChannels.size
-        playChannelAt(nextIdx)
-    }
-
-    private fun showTvPanel() {
-        stopAllBackgroundMedia(); animateSmoothEntry(panelTv); buildPlaylistChips()
-        if (allChannels.isEmpty() && playlists.isNotEmpty()) {
-            currentPlaylistIndex = -2; buildPlaylistChips(); fetchAllPlaylistsMerged()
-        }
-    }
-
-    private fun ensureExoPlayer(): ExoPlayer {
-        exoPlayer?.let { return it }
-        val p = ProStreamEngine.createFastPlayer(context, tvHttpFactory)
-        p.addListener(object : Player.Listener {
-            override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_READY) {
-                    hideZappingOverlay()
-                    mainHandler.removeCallbacks(restoreQualityRunnable)
-                    mainHandler.postDelayed(restoreQualityRunnable, 2500)
-                    currentPlayingChannel?.let { ch ->
-                        if (!typeSaved) {
-                            typeSaved = true
-                            getProfilePrefs().edit().putString("st_${ch.url.hashCode()}", if (usingHls) "h" else "a").apply()
-                        }
-                        updateNowPlayingHeader()
-                        if (isFullscreen) updateFullscreenHud()
-                    }
-                } else if (state == Player.STATE_ENDED) {
-                    hideZappingOverlay()
-                }
-            }
-
-            override fun onVideoSizeChanged(videoSize: VideoSize) {
-                if (videoSize.width > 0 && videoSize.height > 0) {
-                    liveResolutionText = "${videoSize.width}×${videoSize.height}"
-                    updateNowPlayingHeader()
-                    if (isFullscreen) updateFullscreenHud()
-                }
-            }
-
-            override fun onPlayerError(error: PlaybackException) {
-                val ch = currentPlayingChannel ?: return
-                if (!triedHls) { triedHls = true; startStreamAttempt(ch, forceHls = true); return }
-                if (!triedFallbackUa) { triedFallbackUa = true; startStreamAttempt(ch, forceHls = false); return }
-                hideZappingOverlay()
-                txtNowPlaying.text = "⚠ Açılamadı • ${ch.name}"
-                Toast.makeText(context, "Yayın açılamadı: ${ch.name}", Toast.LENGTH_SHORT).show()
-            }
-        })
-        playerView.player = p
-        exoPlayer = p
-        return p
-    }
-
-    private fun updateNowPlayingHeader() {
-        val ch = currentPlayingChannel ?: return
-        val resPart = if (liveResolutionText.isNotEmpty()) " • $liveResolutionText" else ""
-        txtNowPlaying.text = "🔴 ${ch.name}$resPart"
-    }
-
-    private fun playChannelAt(position: Int) {
-        if (position !in filteredChannels.indices) return
-        currentChannelIndex = position
-        playStreamDirectly(filteredChannels[position])
-    }
-
-    private fun playStreamDirectly(ch: ProStreamEngine.StreamItem) {
-        if (currentPlayingChannel != null && currentPlayingChannel?.url != ch.url) {
-            prevPlayingChannel = currentPlayingChannel
-        }
-        currentPlayingChannel = ch
-        liveResolutionText = ""
-        getProfilePrefs().edit().putString("last_tv_channel_url", ch.url).apply()
-
-        txtNowPlaying.text = "🔴 CANLI • ${ch.name}"
-        btnPlayPauseTv.text = "⏸"
-        updateCurrentFavButton()
-        channelAdapter?.notifyDataSetChanged()
-        if (isFullscreen) showFullscreenHud()
-
-        txtZappingChannel.text = "CANLI YAYIN\n${ch.name}\nHızlı bağlantı kuruluyor..."
-        tvZappingOverlay.alpha = 0f; tvZappingOverlay.visibility = View.VISIBLE
-        tvZappingOverlay.animate().alpha(1f).setDuration(140).start()
-
-        triedFallbackUa = false
-        typeSaved = false
-        val remembered = getProfilePrefs().getString("st_${ch.url.hashCode()}", "") ?: ""
-        val preferHls = remembered == "h" || (remembered.isEmpty() && ProStreamEngine.looksHls(ch.url))
-        triedHls = preferHls
-        startStreamAttempt(ch, forceHls = preferHls)
-        mainHandler.postDelayed({ hideZappingOverlay() }, 3500)
-    }
-
-    private fun startStreamAttempt(ch: ProStreamEngine.StreamItem, forceHls: Boolean) {
-        usingHls = forceHls
-        val ua = when {
-            triedFallbackUa -> ProStreamEngine.FALLBACK_UA
-            ch.userAgent.isNotEmpty() -> ch.userAgent
-            else -> ProStreamEngine.DEFAULT_UA
-        }
-        tvHttpFactory.setUserAgent(ua)
-        val headers = HashMap<String, String>()
-        if (ch.referer.isNotEmpty()) headers["Referer"] = ch.referer
-        tvHttpFactory.setDefaultRequestProperties(headers)
-
-        val player = ensureExoPlayer()
-        ProStreamEngine.applyQuality(player, selectedMaxQuality, forceLowestForFastStart = true)
-        mainHandler.removeCallbacks(restoreQualityRunnable)
-        mainHandler.postDelayed(restoreQualityRunnable, 8000)
-
-        player.setMediaSource(ProStreamEngine.buildMediaSource(context, tvHttpFactory, ch.url, forceHls))
-        player.prepare()
-        player.play()
-    }
-
-    private fun hideZappingOverlay() {
-        if (tvZappingOverlay.visibility == View.VISIBLE) {
-            tvZappingOverlay.animate().alpha(0f).setDuration(200).withEndAction {
-                tvZappingOverlay.visibility = View.GONE
-            }.start()
-        }
-    }
-
-    private fun showCategoryPicker() {
-        val cats = LinkedHashSet<String>()
-        cats.add("Tüm Kategoriler")
-        for (ch in allChannels) if (ch.group.isNotBlank()) cats.add(ch.group)
-        val items = cats.toTypedArray()
-        AlertDialog.Builder(context)
-            .setTitle("📂 Kategori Seçin")
-            .setItems(items) { _, which ->
-                selectedCategory = if (which == 0) "ALL" else items[which]
-                btnCategoryFilter.text = if (selectedCategory == "ALL") "📂 Tüm Kategoriler ▾" else "📂 $selectedCategory ▾"
-                filterChannels(editChannelSearch.text.toString(), preserveScroll = false)
-            }
-            .show()
-    }
-
-    private fun loadFavorites() {
-        val jsonStr = getProfilePrefs().getString("favorite_channels_json", null)
-        favoriteChannels.clear()
-        if (jsonStr != null) {
-            try {
-                val arr = JSONArray(jsonStr)
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    favoriteChannels.add(
-                        ProStreamEngine.StreamItem(
-                            name = o.getString("name"), url = o.getString("url"),
-                            sourceName = "⭐ Favori", group = o.optString("group", "Favoriler"),
-                            logo = o.optString("logo", ""), userAgent = o.optString("ua", ""), referer = o.optString("ref", "")
-                        )
-                    )
-                }
-            } catch (_: Exception) {}
-        }
-    }
-
-    private fun saveFavorites() {
-        val arr = JSONArray()
-        for (ch in favoriteChannels) {
-            val o = JSONObject()
-            o.put("name", ch.name); o.put("url", ch.url); o.put("group", ch.group)
-            o.put("logo", ch.logo); o.put("ua", ch.userAgent); o.put("ref", ch.referer)
-            arr.put(o)
-        }
-        getProfilePrefs().edit().putString("favorite_channels_json", arr.toString()).apply()
-    }
-
-    private fun isFavorite(url: String): Boolean = favoriteChannels.any { it.url == url }
-
-    private fun toggleFavorite(channel: ProStreamEngine.StreamItem) {
-        val idx = favoriteChannels.indexOfFirst { it.url == channel.url }
-        if (idx != -1) {
-            favoriteChannels.removeAt(idx)
-            Toast.makeText(context, "${channel.name} favorilerden çıkarıldı.", Toast.LENGTH_SHORT).show()
-        } else {
-            favoriteChannels.add(0, channel.copy(sourceName = "⭐ Favori"))
-            Toast.makeText(context, "⭐ ${channel.name} favorilere eklendi!", Toast.LENGTH_SHORT).show()
-        }
-        saveFavorites(); updateCurrentFavButton()
-        if (currentPlaylistIndex == -1) { allChannels.clear(); allChannels.addAll(favoriteChannels) }
-        buildPlaylistChips()
-        filterChannels(editChannelSearch.text.toString(), preserveScroll = true)
-    }
-
-    private fun updateCurrentFavButton() {
-        val ch = currentPlayingChannel
-        if (ch != null && isFavorite(ch.url)) {
-            btnFavCurrent.text = "★"; btnFavCurrent.setTextColor(0xFFF59E0B.toInt())
-        } else {
-            btnFavCurrent.text = "☆"; btnFavCurrent.setTextColor(currentPack().textSecondary)
-        }
-    }
-
-    private fun addDefaultPlaylists() {
-        playlists.add(PlaylistItem("1. Pro Türk TV", "https://m3u.ch/pl/cad153c8a0017ddd0ed9d94626d4e839_ae67b8c979274afbf65045873f61a3ec.m3u"))
-        playlists.add(PlaylistItem("2. Türk TV", "https://onureroz.com/indirmeler/turk/index.m3u"))
-        playlists.add(PlaylistItem("3. Antensiz TV", "https://antensiztv.com.tr/turktv.m3u"))
-    }
-
-    private fun loadPlaylists() {
-        val jsonStr = getProfilePrefs().getString("m3u_playlists_json", null)
-        playlists.clear()
-        if (jsonStr == null) { addDefaultPlaylists(); savePlaylists() }
-        else {
-            try {
-                val arr = JSONArray(jsonStr)
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    playlists.add(PlaylistItem(o.getString("name"), o.getString("url")))
-                }
-            } catch (_: Exception) { addDefaultPlaylists() }
-        }
-    }
-
-    private fun savePlaylists() {
-        val arr = JSONArray()
-        for (item in playlists) {
-            val o = JSONObject(); o.put("name", item.name); o.put("url", item.url); arr.put(o)
-        }
-        getProfilePrefs().edit().putString("m3u_playlists_json", arr.toString()).apply()
-    }
-
-    private fun renderSettingsPlaylists() {
-        val pack = currentPack()
-        settingsPlaylistsContainer.removeAllViews()
-        for (i in playlists.indices) {
-            val item = playlists[i]
-            val row = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                setPadding(18, 12, 14, 12)
-                background = ThemeEngine.roundedBox(context, pack.cardBg, pack.cardBorder, 10f)
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = 10 }
-            }
-            val tv = TextView(context).apply {
-                text = "${item.name}\n${item.url}"; textSize = 12f; setTextColor(pack.textPrimary)
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            }
-            val delBtn = Button(context).apply {
-                text = "🗑 Sil"; textSize = 11f; isAllCaps = false; setTextColor(0xFFFFFFFF.toInt())
-                background = ThemeEngine.roundedBox(context, 0xFFDC2626.toInt(), 0xFF991B1B.toInt(), 8f)
-                setPadding(16, 0, 16, 0)
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, 76)
-                setOnClickListener {
-                    AlertDialog.Builder(context)
-                        .setTitle("Listeyi Sil")
-                        .setMessage("'${item.name}' listesini silmek istediğinize emin misiniz?")
-                        .setPositiveButton("Evet, Sil") { _, _ ->
-                            playlists.removeAt(i); savePlaylists(); renderSettingsPlaylists()
-                            Toast.makeText(context, "${item.name} silindi.", Toast.LENGTH_SHORT).show()
-                        }
-                        .setNegativeButton("İptal", null)
-                        .show()
-                }
-            }
-            row.addView(tv); row.addView(delBtn)
-            settingsPlaylistsContainer.addView(row)
-        }
-    }
-
-    private fun buildPlaylistChips() {
-        val pack = currentPack()
-        playlistChipsContainer.removeAllViews()
-        fun addChip(label: String, isSelected: Boolean, onClick: () -> Unit) {
-            val btn = Button(context).apply {
-                text = label; textSize = 10f; isAllCaps = false; setPadding(18, 0, 18, 0)
-                background = if (isSelected) ThemeEngine.accentButton3D(context, pack, 8f) else ThemeEngine.card3D(context, pack, 8f)
-                setTextColor(if (isSelected) 0xFFFFFFFF.toInt() else pack.textPrimary)
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT
-                ).apply { rightMargin = 8 }
-                setOnClickListener { onClick() }
-            }
-            playlistChipsContainer.addView(btn)
-        }
-        addChip("🌐 Tüm Listeler", currentPlaylistIndex == -2) {
-            currentPlaylistIndex = -2; selectedCategory = "ALL"; btnCategoryFilter.text = "📂 Tüm Kategoriler ▾"
-            buildPlaylistChips(); fetchAllPlaylistsMerged()
-        }
-        addChip("⭐ Favoriler (${favoriteChannels.size})", currentPlaylistIndex == -1) {
-            currentPlaylistIndex = -1; selectedCategory = "ALL"; btnCategoryFilter.text = "📂 Tüm Kategoriler ▾"
-            buildPlaylistChips()
-            allChannels.clear(); allChannels.addAll(favoriteChannels)
-            filterChannels(editChannelSearch.text.toString(), preserveScroll = false)
-        }
-        for (i in playlists.indices) {
-            addChip(playlists[i].name, i == currentPlaylistIndex) {
-                currentPlaylistIndex = i; selectedCategory = "ALL"; btnCategoryFilter.text = "📂 Tüm Kategoriler ▾"
-                buildPlaylistChips(); fetchSinglePlaylist(i)
-            }
-        }
-    }
-
-    private fun autoStartRememberedOrFirst() {
-        if (currentPlayingChannel != null || filteredChannels.isEmpty()) return
-        val lastUrl = getProfilePrefs().getString("last_tv_channel_url", "") ?: ""
-        val idx = if (lastUrl.isNotEmpty()) filteredChannels.indexOfFirst { it.url == lastUrl } else -1
-        playChannelAt(if (idx >= 0) idx else 0)
-    }
-
-    private fun fetchAllPlaylistsMerged() {
-        val snapshot = playlists.toList()
-        txtNowPlaying.text = "⏳ Kanallar hazırlanıyor..."
-        Thread {
-            val cachedMerged = mutableListOf<ProStreamEngine.StreamItem>()
-            val cachedSeen = HashSet<String>()
-            for (pl in snapshot) {
-                val cText = ProStreamEngine.readCache(ProStreamEngine.cacheFile(context, pl.url))
-                if (cText != null) {
-                    for (ch in ProStreamEngine.parseM3u(cText, pl.name)) if (cachedSeen.add(ch.url)) cachedMerged.add(ch)
-                }
-            }
-            if (cachedMerged.isNotEmpty()) {
-                mainHandler.post {
-                    if (currentPlaylistIndex != -2) return@post
-                    allChannels.clear(); allChannels.addAll(cachedMerged)
-                    filterChannels(editChannelSearch.text.toString(), preserveScroll = false)
-                    autoStartRememberedOrFirst()
-                }
-            }
-
-            val freshMerged = mutableListOf<ProStreamEngine.StreamItem>()
-            val freshSeen = HashSet<String>()
-            for (pl in snapshot) {
-                try {
-                    val text = ProStreamEngine.downloadText(pl.url)
-                    ProStreamEngine.writeCache(ProStreamEngine.cacheFile(context, pl.url), text)
-                    for (ch in ProStreamEngine.parseM3u(text, pl.name)) if (freshSeen.add(ch.url)) freshMerged.add(ch)
-                } catch (_: Exception) {
-                    val fallback = ProStreamEngine.readCache(ProStreamEngine.cacheFile(context, pl.url))
-                    if (fallback != null) {
-                        for (ch in ProStreamEngine.parseM3u(fallback, pl.name)) if (freshSeen.add(ch.url)) freshMerged.add(ch)
-                    }
-                }
-            }
-            mainHandler.post {
-                if (currentPlaylistIndex != -2) return@post
-                if (freshMerged.isNotEmpty()) {
-                    allChannels.clear(); allChannels.addAll(freshMerged)
-                    filterChannels(editChannelSearch.text.toString(), preserveScroll = true)
-                    autoStartRememberedOrFirst()
-                } else if (allChannels.isEmpty()) {
-                    txtNowPlaying.text = "⚠ Kanal bulunamadı"
-                }
-            }
-        }.start()
-    }
-
-    private fun fetchSinglePlaylist(index: Int) {
-        if (index !in playlists.indices) return
-        val pl = playlists[index]
-        if (ProStreamEngine.isDirectStream(pl.url)) {
-            val single = listOf(ProStreamEngine.StreamItem(pl.name, pl.url, pl.name, "Doğrudan Yayın"))
-            allChannels.clear(); allChannels.addAll(single)
-            filterChannels(editChannelSearch.text.toString(), preserveScroll = false)
-            playChannelAt(0)
-            return
-        }
-        txtNowPlaying.text = "⏳ ${pl.name} yükleniyor..."
-        Thread {
-            val cf = ProStreamEngine.cacheFile(context, pl.url)
-            val cached = ProStreamEngine.readCache(cf)
-            if (cached != null) {
-                val parsed = ProStreamEngine.parseM3u(cached, pl.name)
-                if (parsed.isNotEmpty()) {
-                    mainHandler.post {
-                        if (currentPlaylistIndex != index) return@post
-                        allChannels.clear(); allChannels.addAll(parsed)
-                        filterChannels(editChannelSearch.text.toString(), preserveScroll = false)
-                        autoStartRememberedOrFirst()
-                    }
-                }
-            }
-            try {
-                val freshText = ProStreamEngine.downloadText(pl.url)
-                if (ProStreamEngine.isHlsManifestText(freshText)) {
-                    val one = listOf(ProStreamEngine.StreamItem(pl.name, pl.url, pl.name, "Canlı Yayın"))
-                    mainHandler.post {
-                        if (currentPlaylistIndex != index) return@post
-                        allChannels.clear(); allChannels.addAll(one)
-                        filterChannels(editChannelSearch.text.toString(), preserveScroll = false)
-                        playChannelAt(0)
-                    }
-                    return@Thread
-                }
-                val freshList = ProStreamEngine.parseM3u(freshText, pl.name)
-                if (freshList.isNotEmpty()) {
-                    ProStreamEngine.writeCache(cf, freshText)
-                    mainHandler.post {
-                        if (currentPlaylistIndex != index) return@post
-                        allChannels.clear(); allChannels.addAll(freshList)
-                        filterChannels(editChannelSearch.text.toString(), preserveScroll = true)
-                        autoStartRememberedOrFirst()
-                    }
-                }
-            } catch (_: Exception) {
-                if (cached == null) mainHandler.post { txtNowPlaying.text = "⚠ Liste yüklenemedi" }
-            }
-        }.start()
-    }
-
-    private fun filterChannels(query: String, preserveScroll: Boolean) {
-        val firstVisible = if (preserveScroll) listIptvChannels.firstVisiblePosition else 0
-        val topOffset = if (preserveScroll) (listIptvChannels.getChildAt(0)?.top ?: 0) else 0
-
-        val q = query.trim().lowercase(Locale("tr"))
-        val matched = allChannels.filter { ch ->
-            val catOk = selectedCategory == "ALL" || ch.group.equals(selectedCategory, ignoreCase = true)
-            val qOk = q.isEmpty() || ch.name.lowercase(Locale("tr")).contains(q)
-            catOk && qOk
-        }
-        val sorted = matched.sortedWith(compareByDescending<ProStreamEngine.StreamItem> { isFavorite(it.url) })
-
-        filteredChannels.clear()
-        filteredChannels.addAll(sorted)
-        currentChannelIndex = filteredChannels.indexOfFirst { it.url == currentPlayingChannel?.url }
-
-        val badgeColors = intArrayOf(0xFF0284C7.toInt(), 0xFFDC2626.toInt(), 0xFF059669.toInt(), 0xFFD97706.toInt(), 0xFF7C3AED.toInt())
-        if (channelAdapter == null) {
-            channelAdapter = object : ArrayAdapter<ProStreamEngine.StreamItem>(context, R.layout.item_channel_row, filteredChannels) {
-                override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                    val view = convertView ?: LayoutInflater.from(context).inflate(R.layout.item_channel_row, parent, false)
-                    val pack = currentPack()
-                    val item = filteredChannels[position]
-                    val rowRoot = view.findViewById(R.id.channelRowRoot) as LinearLayout
-                    val txtBadge = view.findViewById(R.id.txtChBadge) as TextView
-                    val imgLogo = view.findViewById(R.id.imgChLogo) as ImageView
-                    val txtName = view.findViewById(R.id.txtChName) as TextView
-                    val txtSub = view.findViewById(R.id.txtChSub) as TextView
-                    val btnStar = view.findViewById(R.id.btnFavStar) as TextView
-
-                    val isPlaying = currentPlayingChannel?.url == item.url
-                    if (isPlaying) {
-                        rowRoot.background = ThemeEngine.accentButton3D(context, pack, 10f)
-                        txtName.setTextColor(0xFFFFFFFF.toInt()); txtSub.setTextColor(0xFFE2E8F0.toInt())
-                    } else {
-                        rowRoot.background = ThemeEngine.roundedBox(context, pack.cardBg, pack.cardBorder, 10f)
-                        txtName.setTextColor(pack.textPrimary); txtSub.setTextColor(pack.textSecondary)
-                    }
-
-                    val bCol = badgeColors[position % badgeColors.size]
-                    txtBadge.background = ThemeEngine.roundedBox(context, bCol, bCol, 8f)
-                    txtBadge.text = item.name.take(2).uppercase(Locale.getDefault())
-
-                    if (item.logo.isNotEmpty()) {
-                        imgLogo.visibility = View.VISIBLE; txtBadge.visibility = View.GONE
-                        imgLogo.background = ThemeEngine.roundedBox(context, pack.inputBg, pack.cardBorder, 8f)
-                        try { Glide.with(context.applicationContext).load(item.logo).into(imgLogo) }
-                        catch (_: Throwable) { imgLogo.visibility = View.GONE; txtBadge.visibility = View.VISIBLE }
-                    } else {
-                        imgLogo.visibility = View.GONE; txtBadge.visibility = View.VISIBLE
-                    }
-
-                    txtName.text = if (isPlaying) "▶ ${item.name}" else item.name
-                    txtSub.text = "${item.group} • ${item.sourceName}"
-
-                    val fav = isFavorite(item.url)
-                    btnStar.text = if (fav) "★" else "☆"
-                    btnStar.setTextColor(if (fav) 0xFFF59E0B.toInt() else if (isPlaying) 0xFFFFFFFF.toInt() else pack.textSecondary)
-                    btnStar.setOnClickListener { toggleFavorite(item) }
-                    return view
-                }
-            }
-            listIptvChannels.adapter = channelAdapter
-        } else {
-            channelAdapter?.notifyDataSetChanged()
-        }
-
-        if (preserveScroll && filteredChannels.isNotEmpty()) {
-            listIptvChannels.setSelectionFromTop(firstVisible.coerceAtMost(filteredChannels.lastIndex), topOffset)
-        }
-    }
-
-    // =========================================================
-    // GALERİ, WEB & AYARLAR
-    // =========================================================
-    private fun showGalleryPanel() {
-        stopAllBackgroundMedia(); animateSmoothEntry(panelGallery); reloadGallery()
-    }
-
-    fun reloadGallery() {
-        val pack = currentPack()
-        galleryFiles.clear()
-        val uri = when (currentGalleryType) {
-            "audio" -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-            "image" -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-            else -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-        }
-        val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME)
-        try {
-            context.contentResolver.query(uri, projection, null, null, "${MediaStore.MediaColumns.DATE_ADDED} DESC")?.use { cursor ->
-                val idCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
-                val nameCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
-                var count = 0
-                while (cursor.moveToNext() && count < 100) {
-                    galleryFiles.add(MediaFileItem(cursor.getString(nameCol) ?: "Medya", ContentUris.withAppendedId(uri, cursor.getLong(idCol)), currentGalleryType))
-                    count++
-                }
-            }
-        } catch (_: Exception) {}
-
-        for ((b, t) in listOf(btnGalVideos to "video", btnGalAudio to "audio", btnGalImages to "image")) {
-            if (t == currentGalleryType) {
-                b.background = ThemeEngine.accentButton3D(context, pack, 10f); b.setTextColor(0xFFFFFFFF.toInt())
-            } else styleCardBtn(b, pack)
-        }
-
-        val labels = if (galleryFiles.isEmpty()) listOf("Dosya yok veya izin gerekli") else galleryFiles.map { it.title }
-        listGalleryItems.adapter = object : ArrayAdapter<String>(context, android.R.layout.simple_list_item_1, labels) {
-            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                val v = super.getView(position, convertView, parent) as TextView
-                v.setTextColor(pack.textPrimary)
-                v.background = ThemeEngine.roundedBox(context, pack.cardBg, pack.cardBorder, 8f)
-                return v
-            }
-        }
-    }
-
-    private fun playGalleryItem(item: MediaFileItem) {
-        if (item.type == "image") {
-            galleryPlayer?.stop(); galleryPlayerView.visibility = View.GONE
-            galleryImageView.visibility = View.VISIBLE; galleryImageView.setImageURI(item.uri)
-        } else {
-            galleryImageView.visibility = View.GONE; galleryPlayerView.visibility = View.VISIBLE
-            if (galleryPlayer == null) {
-                galleryPlayer = ExoPlayer.Builder(context).build()
-                galleryPlayerView.player = galleryPlayer
-            }
-            galleryPlayer?.setMediaItem(MediaItem.fromUri(item.uri))
-            galleryPlayer?.prepare(); galleryPlayer?.play()
-        }
-    }
-
-    private fun openWeb(url: String, showBar: Boolean, appKey: String) {
-        stopAllBackgroundMedia()
-        activeWebAppKey = appKey
-        btnWebCredentials.visibility = if (appKey.isNotEmpty()) View.VISIBLE else View.GONE
-        browserBar.visibility = if (showBar) View.VISIBLE else View.GONE
-        animateSmoothEntry(panelWeb)
-        webView.onResume(); webView.loadUrl(url)
-    }
-
-    private fun showSettingsPanel(initialTab: Int) {
-        stopAllBackgroundMedia()
-        animateSmoothEntry(panelSettings)
-        refreshVersionUi()
-        editFilmM3uUrl.setText(getProfilePrefs().getString("film_m3u_url", RadioCatalog.DEFAULT_FILM_M3U_URL))
-        editKokpitUrl.setText(getProfilePrefs().getString("kokpit_url", "https://veloce-auto.ai.studio"))
-        val mail = licenseManager.getLoggedInEmail() ?: ""
-        txtAccountEmail.text = "👤 $mail"
-        val isAdmin = licenseManager.isAdmin(mail)
-        adminPanelBox.visibility = if (isAdmin) View.VISIBLE else View.GONE
-        adminKokpitConfigBox.visibility = if (isAdmin) View.VISIBLE else View.GONE
-        if (isAdmin) {
-            editGlobalAppName.setText(licenseManager.getAppName())
-            editRemoteSyncUrl.setText(licenseManager.getRemoteConfigUrl())
-            renderAdminKeys()
-        }
-        renderSettingsPlaylists()
-        showSettingsTab(initialTab)
-        updateLicenseIndicators()
-    }
-
-    private fun showSettingsTab(index: Int) {
-        currentSettingsTab = index
-        val pack = currentPack()
-        secM3u.visibility = if (index == 0) View.VISIBLE else View.GONE
-        secXtream.visibility = if (index == 1) View.VISIBLE else View.GONE
-        secThemes.visibility = if (index == 2) View.VISIBLE else View.GONE
-        secLicense.visibility = if (index == 3) View.VISIBLE else View.GONE
-        secGeneral.visibility = if (index == 4) View.VISIBLE else View.GONE
-
-        val tabs = listOf(tabM3u, tabXtream, tabThemes, tabLicense, tabGeneral)
-        for (i in tabs.indices) {
-            if (i == index) {
-                tabs[i].background = ThemeEngine.accentButton3D(context, pack, 10f)
-                tabs[i].setTextColor(0xFFFFFFFF.toInt())
-            } else styleCardBtn(tabs[i], pack)
-        }
-    }
-
-    private fun styleAdminPlanButtons() {
-        val pack = currentPack()
-        for ((b, code) in listOf(btnPlanUnl to "UNL1", btnPlanYr to "YR01", btnPlanMo to "MO01")) {
-            if (code == selectedAdminPlan) {
-                b.background = ThemeEngine.accentButton3D(context, pack, 8f); b.setTextColor(0xFFFFFFFF.toInt())
-            } else styleCardBtn(b, pack)
-        }
-    }
-
-    private fun renderAdminKeys() {
-        if (!licenseManager.isAdmin(licenseManager.getLoggedInEmail())) {
-            adminPanelBox.visibility = View.GONE
-            return
-        }
-        val pack = currentPack()
-        val allList = licenseManager.getAdminGeneratedLicenses()
-
-        var activeCnt = 0; var unusedCnt = 0; var expiredCnt = 0; var revokedCnt = 0; var deletedCnt = 0
-        for (it in allList) {
-            when (licenseManager.getEffectiveStatus(it)) {
-                "ACTIVE" -> activeCnt++
-                "UNUSED" -> unusedCnt++
-                "EXPIRED" -> expiredCnt++
-                "REVOKED" -> revokedCnt++
-                "DELETED" -> deletedCnt++
-            }
-        }
-        txtStatTotal.text = allList.size.toString()
-        txtStatActive.text = activeCnt.toString()
-        txtStatUnused.text = unusedCnt.toString()
-        txtStatExpired.text = expiredCnt.toString()
-        txtStatRevoked.text = revokedCnt.toString()
-        txtStatDeleted.text = deletedCnt.toString()
-
-        for ((b, sz) in listOf(btnPageSize20 to 20, btnPageSize30 to 30, btnPageSize50 to 50, btnPageSize100 to 100)) {
-            if (sz == adminPageSize) { b.background = ThemeEngine.accentButton3D(context, pack, 8f); b.setTextColor(0xFFFFFFFF.toInt()) }
-            else styleCardBtn(b, pack)
-        }
-        for ((b, st) in listOf(
-            btnFilterAll to "ALL", btnFilterActive to "ACTIVE",
-            btnFilterUnused to "UNUSED", btnFilterExpired to "EXPIRED",
-            btnFilterRevoked to "REVOKED", btnFilterDeleted to "DELETED"
-        )) {
-            if (st == adminFilterStatus) { b.background = ThemeEngine.accentButton3D(context, pack, 8f); b.setTextColor(0xFFFFFFFF.toInt()) }
-            else styleCardBtn(b, pack)
-        }
-
-        val q = adminSearchQuery.lowercase(Locale.getDefault())
-        val filtered = allList.filter { item ->
-            val eff = licenseManager.getEffectiveStatus(item)
-            (adminFilterStatus == "ALL" || eff == adminFilterStatus) && (
-                q.isEmpty() ||
-                    item.targetEmail.lowercase(Locale.getDefault()).contains(q) ||
-                    item.note.lowercase(Locale.getDefault()).contains(q) ||
-                    item.key.lowercase(Locale.getDefault()).contains(q)
-            )
-        }
-
-        txtAdminListTitle.text = "Üretilen Lisans Anahtarları (${filtered.size})"
-        val totalPages = ((filtered.size + adminPageSize - 1) / adminPageSize).coerceAtLeast(1)
-        if (adminCurrentPage > totalPages) adminCurrentPage = totalPages
-        if (adminCurrentPage < 1) adminCurrentPage = 1
-
-        val startIdx = (adminCurrentPage - 1) * adminPageSize
-        val endIdx = minOf(startIdx + adminPageSize, filtered.size)
-        val pageItems = if (filtered.isEmpty()) emptyList() else filtered.subList(startIdx, endIdx)
-
-        txtAdminRangeInfo.text = if (filtered.isEmpty()) "Gösterilen: 0 / 0" else "Gösterilen: ${startIdx + 1}-$endIdx / ${filtered.size}"
-        txtAdminPageInfo.text = "Sayfa $adminCurrentPage / $totalPages"
-        btnAdminPrevPage.isEnabled = adminCurrentPage > 1
-        btnAdminNextPage.isEnabled = adminCurrentPage < totalPages
-        btnAdminPrevPage.alpha = if (btnAdminPrevPage.isEnabled) 1f else 0.45f
-        btnAdminNextPage.alpha = if (btnAdminNextPage.isEnabled) 1f else 0.45f
-
-        adminKeysContainer.removeAllViews()
-        if (pageItems.isEmpty()) {
-            adminKeysContainer.addView(TextView(context).apply {
-                text = "Bu kritere uygun lisans anahtarı bulunamadı."
-                textSize = 12f; setTextColor(pack.textSecondary); setPadding(10, 14, 10, 14)
-            })
-            return
-        }
-
-        val density = context.resources.displayMetrics.density
-        val btnH = (34 * density).toInt()
-
-        for ((offset, item) in pageItems.withIndex()) {
-            val rowNo = startIdx + offset + 1
-            val eff = licenseManager.getEffectiveStatus(item)
-            val (statusLabel, statusColor) = when (eff) {
-                "ACTIVE" -> "Aktif" to 0xFF10B981.toInt()
-                "EXPIRED" -> "Süresi Dolmuş" to 0xFFF59E0B.toInt()
-                "REVOKED" -> "İptal" to 0xFFEF4444.toInt()
-                "DELETED" -> "Silinen" to 0xFFA855F7.toInt()
-                else -> "Boşta" to 0xFF38BDF8.toInt()
-            }
-            val planText = when (item.planCode) { "UNL1" -> "SINIRSIZ"; "YR01" -> "SENELİK"; else -> "AYLIK" }
-
-            val row = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                setPadding(14, 10, 12, 10)
-                background = ThemeEngine.roundedBox(context, pack.inputBg, pack.cardBorder, 10f)
-                alpha = if (eff == "DELETED") 0.78f else 1f
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = (7 * density).toInt() }
-            }
-
-            val infoBox = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            }
-            infoBox.addView(TextView(context).apply {
-                text = "#$rowNo  ${item.key}  •  $planText  •  $statusLabel"
-                textSize = 11f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(statusColor)
-            })
-            infoBox.addView(TextView(context).apply {
-                val notePart = if (item.note.isNotEmpty()) " • ${item.note}" else ""
-                text = "${item.targetEmail}$notePart"; textSize = 11f; setTextColor(pack.textPrimary)
-            })
-            infoBox.addView(TextView(context).apply {
-                val extra = if (eff == "DELETED" && item.deletedAt > 0L) "  |  Silindi: ${licenseManager.formatDate(item.deletedAt)}" else ""
-                text = "Üretim: ${licenseManager.formatDate(item.createdAt)}  |  Bitiş: ${licenseManager.formatExpiry(item)}$extra"
-                textSize = 10f; setTextColor(pack.textSecondary)
-            })
-
-            val copyBtn = Button(context).apply {
-                text = "📋 Kopyala"; textSize = 10f; isAllCaps = false
-                background = ThemeEngine.accentButton3D(context, pack, 8f); setTextColor(0xFFFFFFFF.toInt())
-                setPadding(12, 0, 12, 0)
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, btnH).apply { rightMargin = 5 }
-                setOnClickListener {
-                    copyToClipboard(item.key)
-                    Toast.makeText(context, "Kopyalandı: ${item.key}", Toast.LENGTH_SHORT).show()
-                }
-            }
-            val revokeBtn = Button(context).apply {
-                text = "⊘ İptal"; textSize = 10f; isAllCaps = false
-                background = ThemeEngine.card3D(context, pack, 8f); setTextColor(0xFFF59E0B.toInt())
-                setPadding(10, 0, 10, 0)
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, btnH).apply { rightMargin = 5 }
-                visibility = if (eff == "REVOKED" || eff == "DELETED") View.GONE else View.VISIBLE
-                setOnClickListener {
-                    AlertDialog.Builder(context)
-                        .setTitle("Lisansı İptal Et")
-                        .setMessage("${item.targetEmail} için üretilen ${item.key} anahtarını iptal etmek istiyor musunuz? Aktif oturum anında sonlanır ve anahtar tekrar kullanılamaz.")
-                        .setPositiveButton("Evet, İptal Et") { _, _ ->
-                            licenseManager.revokeLicense(item.key)
-                            renderAdminKeys()
-                            Toast.makeText(context, "Lisans iptal edildi ve kara listeye alındı.", Toast.LENGTH_SHORT).show()
-                        }
-                        .setNegativeButton("Vazgeç", null)
-                        .show()
-                }
-            }
-            val delBtn = Button(context).apply {
-                text = "🗑"; textSize = 12f
-                background = ThemeEngine.roundedBox(context, 0xFFDC2626.toInt(), 0xFF991B1B.toInt(), 8f)
-                setTextColor(0xFFFFFFFF.toInt()); setPadding(0, 0, 0, 0)
-                layoutParams = LinearLayout.LayoutParams(btnH, btnH)
-                visibility = if (eff == "DELETED") View.GONE else View.VISIBLE
-                setOnClickListener {
-                    AlertDialog.Builder(context)
-                        .setTitle("Lisansı Sil ve Engelle")
-                        .setMessage("#$rowNo (${item.targetEmail} - ${item.key}) lisansını silmek istiyor musunuz?\n\nKayıt 'Silinen' listesine taşınır, kullanıcının erişimi anında kesilir ve bu anahtar bir daha kullanılamaz.")
-                        .setPositiveButton("Evet, Sil") { _, _ ->
-                            licenseManager.deleteLicense(item.key)
-                            renderAdminKeys()
-                            Toast.makeText(context, "Lisans silindi, kullanıcı erişimi kesildi ve anahtar engellendi.", Toast.LENGTH_LONG).show()
-                        }
-                        .setNegativeButton("İptal", null)
-                        .show()
-                }
-            }
-
-            row.addView(infoBox); row.addView(copyBtn); row.addView(revokeBtn); row.addView(delBtn)
-            adminKeysContainer.addView(row)
-        }
-    }
-
-    private fun copyToClipboard(text: String) {
-        val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cb.setPrimaryClip(ClipData.newPlainText("Lisans Anahtarı", text))
-    }
-
-    fun release() {
-        mainHandler.removeCallbacks(tickerRunnable)
-        mainHandler.removeCallbacks(restoreQualityRunnable)
-        mainHandler.removeCallbacks(hideHudRunnable)
-        stopAllBackgroundMedia()
-        exoPlayer?.release(); exoPlayer = null
-        filmPlayer?.release(); filmPlayer = null
-        radioPlayer?.release(); radioPlayer = null
-        galleryPlayer?.release(); galleryPlayer = null
-    }
-}
+        btnSetOrientPort.setOnClickListener {
