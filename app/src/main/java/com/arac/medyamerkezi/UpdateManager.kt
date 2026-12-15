@@ -1,10 +1,12 @@
 package com.arac.medyamerkezi
 
 import android.app.AlertDialog
+import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -14,10 +16,10 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
-import androidx.core.content.FileProvider
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
@@ -27,8 +29,31 @@ class UpdateInstallReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent == null) return
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
-        if (status == PackageInstaller.STATUS_SUCCESS) {
-            Toast.makeText(context, "✅ Kurulum paketi güncellendi!", Toast.LENGTH_SHORT).show()
+        when (status) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                val confirmIntent: Intent? = if (Build.VERSION.SDK_INT >= 33) {
+                    intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableExtra(Intent.EXTRA_INTENT)
+                }
+                if (confirmIntent != null) {
+                    confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    try {
+                        context.startActivity(confirmIntent)
+                    } catch (_: Exception) {}
+                }
+            }
+            PackageInstaller.STATUS_SUCCESS -> {
+                Toast.makeText(context, "✅ Araç Medya başarıyla güncellendi!", Toast.LENGTH_LONG).show()
+            }
+            PackageInstaller.STATUS_FAILURE_ABORTED -> {
+                Toast.makeText(context, "Güncelleme iptal edildi.", Toast.LENGTH_SHORT).show()
+            }
+            else -> {
+                val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "Bilinmeyen hata"
+                Toast.makeText(context, "Güncelleme tamamlanamadı: $msg", Toast.LENGTH_LONG).show()
+            }
         }
     }
 }
@@ -125,7 +150,6 @@ object UpdateManager {
         val remoteCode = tag.substringAfterLast('.').toLongOrNull() ?: return null
         val releaseBody = json.optString("body", "").trim()
 
-        var kurulumUrl = ""
         var directUrl = ""
         val assets = json.optJSONArray("assets")
         if (assets != null) {
@@ -133,19 +157,19 @@ object UpdateManager {
                 val a = assets.getJSONObject(i)
                 val name = a.optString("name", "")
                 val dl = a.optString("browser_download_url", "")
-                if (name.equals("AracMedya-Kurulum.apk", ignoreCase = true)) kurulumUrl = dl
-                else if (name.equals("AracMedya.apk", ignoreCase = true)) directUrl = dl
+                if (name.equals("AracMedya.apk", ignoreCase = true)) {
+                    directUrl = dl
+                    break
+                }
             }
         }
-        // Android Auto görünürlüğünü korumak için öncelik her zaman AracMedya-Kurulum.apk paketindedir
-        val finalUrl = kurulumUrl.ifEmpty { directUrl }.ifEmpty { PORTAL_URL }
-        val finalName = if (kurulumUrl.isNotEmpty()) "AracMedya-Kurulum.apk" else "AracMedya.apk"
+        val finalUrl = directUrl.ifEmpty { PORTAL_URL }
 
         return ReleaseInfo(
             versionCode = remoteCode,
             versionName = tag.ifEmpty { "v1.0.$remoteCode" },
             apkUrl = finalUrl,
-            apkName = finalName,
+            apkName = "AracMedya.apk",
             releaseNotes = releaseBody
         )
     }
@@ -160,7 +184,7 @@ object UpdateManager {
                 append(rel.releaseNotes.take(400))
             }
             if (isPhoneDevice) {
-                append("\n\nNot: Android Auto uyumluluğunu korumak için Kurulum Paketi indirilecek ve mevcut verileriniz silinmeden güncellenecektir.")
+                append("\n\nUygulama verilerinizi ve Android Auto uyumluluğunu koruyarak doğrudan kendi kendini güncelleyecektir.")
             } else {
                 append("\n\nNot: Güncelleme için telefonunuzdan uygulamayı açıp 'Şimdi Güncelle'ye dokunun.")
             }
@@ -175,40 +199,28 @@ object UpdateManager {
             builder.setPositiveButton("⬇ Şimdi Güncelle") { _, _ ->
                 downloadAndInstallApk(context, rel.apkUrl, rel.apkName)
             }
-            builder.setNeutralButton("🌐 Portaldan İndir") { _, _ ->
-                openPortal(context)
-            }
         } else {
             builder.setPositiveButton("Tamam", null)
         }
         builder.show()
     }
 
-    private fun openPortal(context: Context) {
-        try {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(PORTAL_URL)).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
-        } catch (_: Exception) {}
-    }
-
     private fun downloadAndInstallApk(context: Context, urlStr: String, fileName: String) {
         if (!urlStr.endsWith(".apk", ignoreCase = true)) {
-            openPortal(context)
+            Toast.makeText(context, "APK indirme bağlantısı bulunamadı.", Toast.LENGTH_LONG).show()
             return
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
             AlertDialog.Builder(context)
                 .setTitle("Yükleme İzni Gerekli")
-                .setMessage("Güncelleme paketini açabilmek için 'Bu kaynaktan izin ver' seçeneğini açın, ardından tekrar 'Şimdi Güncelle'ye basın.")
+                .setMessage("Uygulamanın kendini doğrudan güncelleyebilmesi için 'Bu kaynaktan izin ver' seçeneğini açın, ardından tekrar 'Şimdi Güncelle'ye basın.")
                 .setPositiveButton("İzni Aç") { _, _ ->
                     try {
                         context.startActivity(
                             Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         )
-                    } catch (_: Exception) { openPortal(context) }
+                    } catch (_: Exception) {}
                 }
                 .setNegativeButton("İptal", null)
                 .show()
@@ -280,29 +292,53 @@ object UpdateManager {
 
                 mainHandler.post {
                     dlg.dismiss()
-                    launchApkInstaller(context, outFile)
+                    installWithPackageInstallerSession(context, outFile)
                 }
             } catch (e: Exception) {
                 mainHandler.post {
                     dlg.dismiss()
-                    Toast.makeText(context, "İndirme başarısız: ${e.message}. Portal açılıyor.", Toast.LENGTH_LONG).show()
-                    openPortal(context)
+                    Toast.makeText(context, "İndirme başarısız: ${e.message}", Toast.LENGTH_LONG).show()
                 }
             }
         }.start()
     }
 
-    private fun launchApkInstaller(context: Context, apkFile: File) {
+    private fun installWithPackageInstallerSession(context: Context, apkFile: File) {
         try {
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            val packageInstaller = context.packageManager.packageInstaller
+            val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+                setAppPackageName(context.packageName)
+                setInstallReason(PackageManager.INSTALL_REASON_USER)
+                if (Build.VERSION.SDK_INT >= 31) {
+                    setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                }
+                if (Build.VERSION.SDK_INT >= 33) {
+                    setPackageSource(PackageInstaller.PACKAGE_SOURCE_STORE)
+                }
             }
-            context.startActivity(intent)
-        } catch (_: Exception) {
-            Toast.makeText(context, "Yükleyici açılamadı, web portalına yönlendiriliyor.", Toast.LENGTH_LONG).show()
-            openPortal(context)
+            val sessionId = packageInstaller.createSession(params)
+            val session = packageInstaller.openSession(sessionId)
+
+            FileInputStream(apkFile).use { input ->
+                session.openWrite("aracmedya_self_update", 0, apkFile.length()).use { output ->
+                    input.copyTo(output)
+                    session.fsync(output)
+                }
+            }
+
+            val intent = Intent(context, UpdateInstallReceiver::class.java).apply {
+                action = "com.arac.medyamerkezi.ACTION_INSTALL_COMMIT"
+            }
+            val flags = if (Build.VERSION.SDK_INT >= 31) {
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+            } else {
+                PendingIntent.FLAG_UPDATE_CURRENT
+            }
+            val pendingIntent = PendingIntent.getBroadcast(context, sessionId, intent, flags)
+            session.commit(pendingIntent.intentSender)
+            session.close()
+        } catch (e: Exception) {
+            Toast.makeText(context, "Oturum güncellemesi başlatılamadı: ${e.message}", Toast.LENGTH_LONG).show()
         }
     }
 }
