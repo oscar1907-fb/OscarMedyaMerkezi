@@ -1556,7 +1556,7 @@ class KokpitController(private val context: Context, private val rootView: View)
                     val isHidden = hiddenAppIds.contains(app.id)
                     val btn = Button(context).apply {
                         text = if (isHidden) "✕ ${app.title}" else "✓ ${app.title}"
-                        textSize = 10f; isAllCaps = false; singleLine = true; setPadding(6, 0, 6, 0)
+                        textSize = 10f; isAllCaps = false; isSingleLine = true; setPadding(6, 0, 6, 0)
                         background = if (isHidden) ThemeEngine.roundedBox(context, pack.inputBg, pack.cardBorder, 8f)
                         else ThemeEngine.accentButton3D(context, pack, 8f)
                         setTextColor(if (isHidden) pack.textSecondary else 0xFFFFFFFF.toInt())
