@@ -202,7 +202,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     private val btnFilmVolUp = rootView.findViewById(R.id.btnFilmVolUp) as Button
     private val btnCloseFilmPlayer = rootView.findViewById(R.id.btnCloseFilmPlayer) as Button
 
-    // Yeni Renkli & Hareketli Radyo Bileşenleri
+    // Renkli & Hareketli Radyo Bileşenleri
     private val radioListPanel = rootView.findViewById(R.id.radioListPanel) as LinearLayout
     private val editRadioSearch = rootView.findViewById(R.id.editRadioSearch) as EditText
     private val btnRadioSearchKb = rootView.findViewById(R.id.btnRadioSearchKb) as Button
@@ -284,6 +284,8 @@ class KokpitController(private val context: Context, private val rootView: View)
     private val editXtreamUser = rootView.findViewById(R.id.editXtreamUser) as EditText
     private val editXtreamPass = rootView.findViewById(R.id.editXtreamPass) as EditText
     private val btnAddXtream = rootView.findViewById(R.id.btnAddXtream) as Button
+    private lateinit var txtXtreamListHeader: TextView
+    private lateinit var xtreamAccountsContainer: LinearLayout
 
     // TV & Sistem Tercihleri + Sağlık Kontrolü
     private val secPlayerSystem = rootView.findViewById(R.id.secPlayerSystem) as ScrollView
@@ -429,8 +431,11 @@ class KokpitController(private val context: Context, private val rootView: View)
     private var filmAdapter: ArrayAdapter<ProStreamEngine.StreamItem>? = null
     private var radioAdapter: ArrayAdapter<ProStreamEngine.StreamItem>? = null
 
+    // Canlı TV (M3U) ve IPTV Oynatıcı (Xtream) tamamen ayrı listelerde tutulur
     private val playlists = mutableListOf<PlaylistItem>()
+    private val xtreamPlaylists = mutableListOf<PlaylistItem>()
     private val favoriteChannels = mutableListOf<ProStreamEngine.StreamItem>()
+    private val favoriteIptvChannels = mutableListOf<ProStreamEngine.StreamItem>()
     private val allChannels = mutableListOf<ProStreamEngine.StreamItem>()
     private val filteredChannels = mutableListOf<ProStreamEngine.StreamItem>()
 
@@ -484,6 +489,8 @@ class KokpitController(private val context: Context, private val rootView: View)
     private var currentAppId = "home"
     private var currentThemeId = "tvbox_dark"
     private var currentOrientMode = "auto"
+    private var isIptvActiveMode = false
+    private var pendingIptvAccountIndex = -1
     private var currentPlayingChannel: ProStreamEngine.StreamItem? = null
     private var prevPlayingChannel: ProStreamEngine.StreamItem? = null
     private var currentChannelIndex = -1
@@ -547,6 +554,12 @@ class KokpitController(private val context: Context, private val rootView: View)
         val safeKey = mail.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "_")
         return context.getSharedPreferences("AracMedya_Profil_$safeKey", Context.MODE_PRIVATE)
     }
+
+    private fun activePlaylists(): MutableList<PlaylistItem> =
+        if (isIptvActiveMode) xtreamPlaylists else playlists
+
+    private fun activeFavorites(): MutableList<ProStreamEngine.StreamItem> =
+        if (isIptvActiveMode) favoriteIptvChannels else favoriteChannels
 
     private fun dp(v: Int): Int = (v * context.resources.displayMetrics.density).toInt()
 
@@ -615,6 +628,22 @@ class KokpitController(private val context: Context, private val rootView: View)
         carKeyboard = CarKeyboardView(context)
         keyboardContainer.removeAllViews()
         keyboardContainer.addView(carKeyboard)
+
+        txtXtreamListHeader = TextView(context).apply {
+            text = "🔑 Kayıtlı Xtream IPTV Hesapları (IPTV Oynatıcı)"
+            textSize = 13f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setPadding(4, dp(16), 4, dp(8))
+        }
+        xtreamAccountsContainer = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        secXtreamBox.addView(txtXtreamListHeader)
+        secXtreamBox.addView(xtreamAccountsContainer)
 
         playerView.useController = false
         filmPlayerView.useController = true
@@ -751,7 +780,8 @@ class KokpitController(private val context: Context, private val rootView: View)
         when {
             panelTv.visibility == View.VISIBLE -> {
                 exoPlayer?.play(); btnPlayPauseTv.text = "⏸"
-                currentPlayingChannel?.let { carMediaSession?.updatePlayback(true, it.name, "Canlı TV • ${it.group}") }
+                val prefix = if (isIptvActiveMode) "IPTV" else "Canlı TV"
+                currentPlayingChannel?.let { carMediaSession?.updatePlayback(true, it.name, "$prefix • ${it.group}") }
             }
             panelRadio.visibility == View.VISIBLE -> {
                 radioPlayer?.play(); btnRadioPlayPause.text = "⏸"
@@ -770,7 +800,8 @@ class KokpitController(private val context: Context, private val rootView: View)
         when {
             panelTv.visibility == View.VISIBLE -> {
                 exoPlayer?.pause(); btnPlayPauseTv.text = "▶"
-                currentPlayingChannel?.let { carMediaSession?.updatePlayback(false, it.name, "Canlı TV • Duraklatıldı") }
+                val prefix = if (isIptvActiveMode) "IPTV" else "Canlı TV"
+                currentPlayingChannel?.let { carMediaSession?.updatePlayback(false, it.name, "$prefix • Duraklatıldı") }
             }
             panelRadio.visibility == View.VISIBLE -> {
                 radioPlayer?.pause(); btnRadioPlayPause.text = "▶"
@@ -832,7 +863,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         val mail = licenseManager.getLoggedInEmail() ?: ""
         txtHomeTitle.text = if (mail.isNotEmpty()) "$appName • $mail" else appName
         val upper = appName.uppercase(Locale.getDefault())
-        txtTvBrandTitle.text = if (currentAppId == "iptv") "$upper  IPTV" else "$upper  TV"
+        txtTvBrandTitle.text = if (isIptvActiveMode) "$upper  IPTV" else "$upper  TV"
         txtRadioBrandTitle.text = "$upper  RADYO"
         if (panelAuthGate.visibility == View.VISIBLE && gateLoginSection.visibility == View.VISIBLE) {
             txtGateTitle.text = "🚗 $appName — Google Doğrulama"
@@ -1384,7 +1415,9 @@ class KokpitController(private val context: Context, private val rootView: View)
             }
         }
 
-        btnQuickAddIptv.setOnClickListener { openAppById("settings") }
+        btnQuickAddIptv.setOnClickListener {
+            openSettingsWithTab(if (isIptvActiveMode) 1 else 0)
+        }
         btnToggleChannelList.setOnClickListener {
             isChannelListVisible = !isChannelListVisible
             channelListPanel.visibility = if (isChannelListVisible) View.VISIBLE else View.GONE
@@ -1552,30 +1585,41 @@ class KokpitController(private val context: Context, private val rootView: View)
         btnFixHealthKurulum.setOnClickListener { openKurulumBridgeApp() }
         btnClearCacheOnly.setOnClickListener { clearSafeCaches() }
 
+        // M3U Listesi -> Yalnızca Canlı TV
         btnAddM3u.setOnClickListener {
             val name = editM3uName.text.toString().trim()
             val url = editM3uUrl.text.toString().trim()
             if (name.isNotEmpty() && url.isNotEmpty()) {
-                playlists.add(PlaylistItem(name, url)); savePlaylists(); renderSettingsPlaylists()
+                playlists.add(PlaylistItem(name, url))
+                savePlaylists()
+                renderSettingsPlaylists()
                 editM3uName.text.clear(); editM3uUrl.text.clear()
-                Toast.makeText(context, "$name eklendi! IPTV Oynatıcı'da hazır.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "$name eklendi! Canlı TV'de hazır.", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, "Liste adı ve M3U adresini doldurun.", Toast.LENGTH_SHORT).show()
             }
         }
+
+        // Xtream IPTV -> Yalnızca IPTV Oynatıcı
         btnAddXtream.setOnClickListener {
             val name = editXtreamName.text.toString().trim().ifEmpty { "Xtream IPTV" }
             var server = editXtreamServer.text.toString().trim()
             val user = editXtreamUser.text.toString().trim()
             val pass = editXtreamPass.text.toString().trim()
             if (server.isEmpty() || user.isEmpty() || pass.isEmpty()) {
-                Toast.makeText(context, "Tüm alanları doldurun.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "Sunucu, kullanıcı adı ve şifre alanlarını doldurun.", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            if (!server.startsWith("http")) server = "http://$server"
+            if (!server.startsWith("http://", ignoreCase = true) && !server.startsWith("https://", ignoreCase = true)) {
+                server = "http://$server"
+            }
             server = server.trimEnd('/')
             val url = "$server/get.php?username=${Uri.encode(user)}&password=${Uri.encode(pass)}&type=m3u_plus&output=ts"
-            playlists.add(PlaylistItem("🔑 $name", url)); savePlaylists(); renderSettingsPlaylists()
+            xtreamPlaylists.add(PlaylistItem("🔑 $name", url))
+            saveXtreamPlaylists()
+            renderXtreamAccounts()
             editXtreamName.text.clear(); editXtreamServer.text.clear(); editXtreamUser.text.clear(); editXtreamPass.text.clear()
-            Toast.makeText(context, "$name eklendi! IPTV Oynatıcı'da hazır.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "$name kaydedildi! IPTV Oynatıcı'dan izleyebilirsiniz.", Toast.LENGTH_LONG).show()
         }
 
         btnLicKb.setOnClickListener { carKeyboard.showForEditText(editLicenseKey) }
@@ -1675,8 +1719,8 @@ class KokpitController(private val context: Context, private val rootView: View)
         }
         btnResetDefaults.setOnClickListener {
             playlists.clear(); addDefaultPlaylists(); savePlaylists(); renderSettingsPlaylists()
-            allChannels.clear()
-            Toast.makeText(context, "Temiz Pro Türk TV listesi geri yüklendi!", Toast.LENGTH_SHORT).show()
+            if (!isIptvActiveMode) { allChannels.clear(); filteredChannels.clear() }
+            Toast.makeText(context, "Varsayılan Canlı TV (M3U) listesi geri yüklendi! Xtream hesaplarınız korundu.", Toast.LENGTH_SHORT).show()
         }
 
         if (!isPhoneDevice) {
@@ -1903,6 +1947,21 @@ class KokpitController(private val context: Context, private val rootView: View)
         animateSmoothEntry(panelHomeGrid)
     }
 
+    private fun openSettingsWithTab(tabIndex: Int) {
+        if (currentAppId != "settings") {
+            navHistory.add(currentAppId)
+            if (navHistory.size > 15) navHistory.removeAt(0)
+        }
+        currentAppId = "settings"
+        panelHomeGrid.visibility = View.GONE
+        if (panelWorkspace.visibility != View.VISIBLE) animateSmoothEntry(panelWorkspace)
+        syncVolumeUi()
+        highlightSidebar("settings")
+        setWorkspaceSidebarVisible(false)
+        txtWorkspaceTitle.text = "Ayarlar"
+        showSettingsPanel(tabIndex)
+    }
+
     private fun openAppById(rawId: String, recordHistory: Boolean = true) {
         val id = if (rawId == "blutv") "hbomax" else rawId
         if (id == "exit") { closeApplicationCleanly(); return }
@@ -1915,7 +1974,6 @@ class KokpitController(private val context: Context, private val rootView: View)
         if (panelWorkspace.visibility != View.VISIBLE) animateSmoothEntry(panelWorkspace)
         syncVolumeUi()
         highlightSidebar(id)
-        refreshAppNameUi()
 
         val hideSidebarByDefault = id == "settings" || id == "tv" || id == "iptv" || id == "radio" ||
             id == "kokpit" || (allAppDefinitions[id]?.url?.isNotEmpty() == true)
@@ -2140,7 +2198,7 @@ class KokpitController(private val context: Context, private val rootView: View)
             fb.background = ThemeEngine.card3D(context, pack, 8f); fb.setTextColor(pack.textPrimary)
         }
 
-        // Yeni Renkli & Hareketli Radyo Teması
+        // Renkli & Hareketli Radyo Teması
         radioListPanel.background = ThemeEngine.card3D(context, pack, 14f)
         txtRadioTopName.setTextColor(pack.textPrimary)
         txtRadioBrandTitle.setTextColor(pack.textPrimary)
@@ -2182,6 +2240,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         settingsLeftMenu.setBackgroundColor(pack.sidebarBg)
         txtSettingsMenuHeader.setTextColor(pack.accent)
         settingsMenuDivider.setBackgroundColor(pack.cardBorder)
+        txtXtreamListHeader.setTextColor(pack.accent)
         cardTvPrefs.background = ThemeEngine.card3D(context, pack, 14f)
         cardSystemHealth.background = ThemeEngine.card3D(context, pack, 14f)
         cardMaintenance.background = ThemeEngine.card3D(context, pack, 14f)
@@ -2271,6 +2330,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         filmAdapter?.notifyDataSetChanged()
         radioAdapter?.notifyDataSetChanged()
         renderSettingsPlaylists()
+        renderXtreamAccounts()
         if (licenseManager.isAdmin(licenseManager.getLoggedInEmail())) renderAdminKeys()
     }
 
@@ -2317,7 +2377,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         keepScreenOnPref = p.getBoolean("keep_screen_on", true)
         rootKokpitFrame.keepScreenOn = keepScreenOnPref
         (context as? PhoneMainActivity)?.applyOrientationMode(currentOrientMode)
-        loadPlaylists(); loadFavorites(); loadRadioFavorites(); loadHiddenApps(); loadAppTilesOrder()
+        loadPlaylists(); loadXtreamPlaylists(); loadFavorites(); loadRadioFavorites(); loadHiddenApps(); loadAppTilesOrder()
     }
 
     private fun saveAndApplyOrientation(mode: String) {
@@ -2640,7 +2700,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     }
 
     // =========================================================
-    // YENİ RENKLİ & HAREKETLİ CANLI RADYO MODÜLÜ
+    // RENKLİ & HAREKETLİ CANLI RADYO MODÜLÜ
     // =========================================================
     private fun blendDark(color: Int, keepRatio: Float): Int {
         val r = (Color.red(color) * keepRatio).toInt().coerceIn(0, 255)
@@ -2922,7 +2982,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     }
 
     // =========================================================
-    // PRO CANLI TV & IPTV OYNATICI MOTORU
+    // PRO CANLI TV (M3U) & IPTV OYNATICI (XTREAM) — TAMAMEN AYRI
     // =========================================================
     private fun cycleQualityMode() {
         val curIdx = qualityOptions.indexOf(selectedMaxQuality).coerceAtLeast(0)
@@ -2990,32 +3050,51 @@ class KokpitController(private val context: Context, private val rootView: View)
 
     private fun showTvPanel(isIptvMode: Boolean) {
         stopAllBackgroundMedia()
+        isIptvActiveMode = isIptvMode
         setWorkspaceSidebarVisible(false)
         animateSmoothEntry(panelTv)
         refreshAppNameUi()
 
-        if (isIptvMode) {
-            val targetIdx = if (playlists.size > 1) 1 else 0
-            currentPlaylistIndex = targetIdx
-            selectedCategory = "ALL"
-            btnCategoryFilter.text = "Tüm kanallar ▾"
+        btnQuickAddIptv.text = if (isIptvMode) "+ Xtream" else "+ M3U"
+        editChannelSearch.setText("")
+        selectedCategory = "ALL"
+        btnCategoryFilter.text = "Tüm kanallar ▾"
+
+        allChannels.clear()
+        filteredChannels.clear()
+        currentPlayingChannel = null
+        currentChannelIndex = -1
+        updateCurrentFavButton()
+
+        val sourceList = activePlaylists()
+        if (isIptvMode && sourceList.isEmpty()) {
+            currentPlaylistIndex = 0
+            txtNowPlaying.text = "🔑 Kayıtlı Xtream IPTV Hesabı Yok"
             buildPlaylistChips()
-            if (playlists.size <= 1) {
-                Toast.makeText(context, "Kendi M3U veya Xtream hesabınızı sağ üstteki '+ M3U' butonundan ekleyebilirsiniz.", Toast.LENGTH_LONG).show()
-            }
-            if (playlists.isNotEmpty()) fetchSinglePlaylist(targetIdx)
+            filterChannels("", preserveScroll = false)
+            AlertDialog.Builder(context)
+                .setTitle("🔑 Xtream IPTV Hesabı Ekle")
+                .setMessage("IPTV Oynatıcı yalnızca Sunucu + Kullanıcı Adı + Şifre ile eklediğiniz Xtream IPTV aboneliklerinizi oynatır (Canlı TV'den ayrıdır).\n\nŞimdi bir Xtream IPTV hesabı eklemek ister misiniz?")
+                .setPositiveButton("Xtream Hesabı Ekle") { _, _ -> openSettingsWithTab(1) }
+                .setNegativeButton("Daha Sonra", null)
+                .show()
+            return
+        }
+
+        val targetIdx = if (isIptvMode && pendingIptvAccountIndex in sourceList.indices) {
+            val pick = pendingIptvAccountIndex
+            pendingIptvAccountIndex = -1
+            pick
         } else {
-            val targetIdx = 0
-            if (allChannels.isEmpty() || currentPlaylistIndex != targetIdx) {
-                currentPlaylistIndex = targetIdx
-                selectedCategory = "ALL"
-                btnCategoryFilter.text = "Tüm kanallar ▾"
-                buildPlaylistChips()
-                if (playlists.isNotEmpty()) fetchSinglePlaylist(targetIdx)
-            } else {
-                buildPlaylistChips()
-                if (tvAutoResumeLast) autoStartRememberedOrFirst()
-            }
+            0
+        }
+        currentPlaylistIndex = targetIdx
+        buildPlaylistChips()
+        if (sourceList.isNotEmpty()) {
+            fetchSinglePlaylist(targetIdx)
+        } else {
+            txtNowPlaying.text = "📡 M3U Listesi Ekli Değil"
+            filterChannels("", preserveScroll = false)
         }
 
         if (tvStartFullscreen) {
@@ -3038,7 +3117,8 @@ class KokpitController(private val context: Context, private val rootView: View)
                             getProfilePrefs().edit().putString("st_${ch.url.hashCode()}", if (usingHls) "h" else "a").apply()
                         }
                         updateNowPlayingHeader()
-                        carMediaSession?.updatePlayback(true, ch.name, "Canlı TV • ${ch.group}")
+                        val prefix = if (isIptvActiveMode) "IPTV" else "Canlı TV"
+                        carMediaSession?.updatePlayback(true, ch.name, "$prefix • ${ch.group}")
                         if (isFullscreen) updateFullscreenHud()
                     }
                 } else if (state == Player.STATE_ENDED) {
@@ -3086,16 +3166,18 @@ class KokpitController(private val context: Context, private val rootView: View)
         }
         currentPlayingChannel = ch
         liveResolutionText = ""
-        getProfilePrefs().edit().putString("last_tv_channel_url", ch.url).apply()
+        val lastKey = if (isIptvActiveMode) "last_iptv_channel_url" else "last_tv_channel_url"
+        getProfilePrefs().edit().putString(lastKey, ch.url).apply()
 
         txtNowPlaying.text = ch.name
         btnPlayPauseTv.text = "⏸"
         updateCurrentFavButton()
         channelAdapter?.notifyDataSetChanged()
-        carMediaSession?.updatePlayback(true, ch.name, "Canlı TV • ${ch.group}")
+        val prefix = if (isIptvActiveMode) "IPTV" else "Canlı TV"
+        carMediaSession?.updatePlayback(true, ch.name, "$prefix • ${ch.group}")
         if (isFullscreen) showFullscreenHud()
 
-        txtZappingChannel.text = "CANLI YAYIN\n${ch.name}\nHızlı bağlantı kuruluyor..."
+        txtZappingChannel.text = "${prefix.uppercase(Locale("tr"))}\n${ch.name}\nHızlı bağlantı kuruluyor..."
         tvZappingOverlay.alpha = 0f; tvZappingOverlay.visibility = View.VISIBLE
         tvZappingOverlay.animate().alpha(1f).setDuration(140).start()
 
@@ -3153,50 +3235,62 @@ class KokpitController(private val context: Context, private val rootView: View)
             .show()
     }
 
-    private fun loadFavorites() {
-        val jsonStr = getProfilePrefs().getString("favorite_channels_json", null)
-        favoriteChannels.clear()
-        if (jsonStr != null) {
-            try {
-                val arr = JSONArray(jsonStr)
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    favoriteChannels.add(
-                        ProStreamEngine.StreamItem(
-                            name = o.getString("name"), url = o.getString("url"),
-                            sourceName = "⭐ Favori", group = o.optString("group", "Favoriler"),
-                            logo = o.optString("logo", ""), userAgent = o.optString("ua", ""), referer = o.optString("ref", "")
-                        )
+    private fun parseFavoriteList(jsonStr: String?, target: MutableList<ProStreamEngine.StreamItem>) {
+        target.clear()
+        if (jsonStr == null) return
+        try {
+            val arr = JSONArray(jsonStr)
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                target.add(
+                    ProStreamEngine.StreamItem(
+                        name = o.getString("name"), url = o.getString("url"),
+                        sourceName = "⭐ Favori", group = o.optString("group", "Favoriler"),
+                        logo = o.optString("logo", ""), userAgent = o.optString("ua", ""), referer = o.optString("ref", "")
                     )
-                }
-            } catch (_: Exception) {}
-        }
+                )
+            }
+        } catch (_: Exception) {}
     }
 
-    private fun saveFavorites() {
+    private fun serializeFavoriteList(source: List<ProStreamEngine.StreamItem>): String {
         val arr = JSONArray()
-        for (ch in favoriteChannels) {
+        for (ch in source) {
             val o = JSONObject()
             o.put("name", ch.name); o.put("url", ch.url); o.put("group", ch.group)
             o.put("logo", ch.logo); o.put("ua", ch.userAgent); o.put("ref", ch.referer)
             arr.put(o)
         }
-        getProfilePrefs().edit().putString("favorite_channels_json", arr.toString()).apply()
+        return arr.toString()
     }
 
-    private fun isFavorite(url: String): Boolean = favoriteChannels.any { it.url == url }
+    private fun loadFavorites() {
+        val p = getProfilePrefs()
+        parseFavoriteList(p.getString("favorite_channels_json", null), favoriteChannels)
+        parseFavoriteList(p.getString("favorite_iptv_channels_json", null), favoriteIptvChannels)
+    }
+
+    private fun saveFavorites() {
+        getProfilePrefs().edit()
+            .putString("favorite_channels_json", serializeFavoriteList(favoriteChannels))
+            .putString("favorite_iptv_channels_json", serializeFavoriteList(favoriteIptvChannels))
+            .apply()
+    }
+
+    private fun isFavorite(url: String): Boolean = activeFavorites().any { it.url == url }
 
     private fun toggleFavorite(channel: ProStreamEngine.StreamItem) {
-        val idx = favoriteChannels.indexOfFirst { it.url == channel.url }
+        val favList = activeFavorites()
+        val idx = favList.indexOfFirst { it.url == channel.url }
         if (idx != -1) {
-            favoriteChannels.removeAt(idx)
+            favList.removeAt(idx)
             Toast.makeText(context, "${channel.name} favorilerden çıkarıldı.", Toast.LENGTH_SHORT).show()
         } else {
-            favoriteChannels.add(0, channel.copy(sourceName = "⭐ Favori"))
+            favList.add(0, channel.copy(sourceName = "⭐ Favori"))
             Toast.makeText(context, "⭐ ${channel.name} favorilere eklendi!", Toast.LENGTH_SHORT).show()
         }
         saveFavorites(); updateCurrentFavButton()
-        if (currentPlaylistIndex == -1) { allChannels.clear(); allChannels.addAll(favoriteChannels) }
+        if (currentPlaylistIndex == -1) { allChannels.clear(); allChannels.addAll(favList) }
         buildPlaylistChips()
         filterChannels(editChannelSearch.text.toString(), preserveScroll = true)
     }
@@ -3217,6 +3311,11 @@ class KokpitController(private val context: Context, private val rootView: View)
                 "https://m3u.ch/pl/cad153c8a0017ddd0ed9d94626d4e839_ae67b8c979274afbf65045873f61a3ec.m3u"
             )
         )
+    }
+
+    private fun isXtreamLikePlaylist(item: PlaylistItem): Boolean {
+        val u = item.url.lowercase(Locale.ROOT)
+        return u.contains("/get.php?") && u.contains("username=") && u.contains("password=")
     }
 
     private fun loadPlaylists() {
@@ -3254,6 +3353,125 @@ class KokpitController(private val context: Context, private val rootView: View)
             val o = JSONObject(); o.put("name", item.name); o.put("url", item.url); arr.put(o)
         }
         getProfilePrefs().edit().putString("m3u_playlists_json", arr.toString()).apply()
+    }
+
+    private fun loadXtreamPlaylists() {
+        val prefs = getProfilePrefs()
+        val jsonStr = prefs.getString("xtream_playlists_json", null)
+        xtreamPlaylists.clear()
+        if (jsonStr != null) {
+            try {
+                val arr = JSONArray(jsonStr)
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    xtreamPlaylists.add(PlaylistItem(o.getString("name"), o.getString("url")))
+                }
+            } catch (_: Exception) {}
+        }
+
+        // Eski sürümde M3U havuzuna eklenmiş Xtream hesaplarını otomatik olarak ayrı Xtream havuzuna taşı
+        if (!prefs.getBoolean("migrated_xtream_split_v1", false)) {
+            val moved = playlists.filter { isXtreamLikePlaylist(it) }
+            if (moved.isNotEmpty()) {
+                for (m in moved) {
+                    if (xtreamPlaylists.none { it.url == m.url }) {
+                        xtreamPlaylists.add(m)
+                    }
+                }
+                playlists.removeAll { isXtreamLikePlaylist(it) }
+                if (playlists.isEmpty()) addDefaultPlaylists()
+                savePlaylists()
+                saveXtreamPlaylists()
+            }
+            prefs.edit().putBoolean("migrated_xtream_split_v1", true).apply()
+        }
+    }
+
+    private fun saveXtreamPlaylists() {
+        val arr = JSONArray()
+        for (item in xtreamPlaylists) {
+            val o = JSONObject(); o.put("name", item.name); o.put("url", item.url); arr.put(o)
+        }
+        getProfilePrefs().edit().putString("xtream_playlists_json", arr.toString()).apply()
+    }
+
+    private fun formatXtreamSubtitle(url: String): String {
+        return try {
+            val uri = Uri.parse(url)
+            val host = uri.host ?: url
+            val port = if (uri.port > 0) ":${uri.port}" else ""
+            val user = uri.getQueryParameter("username") ?: ""
+            if (user.isNotEmpty()) "$host$port  •  Kullanıcı: $user" else "$host$port"
+        } catch (_: Exception) {
+            url
+        }
+    }
+
+    private fun renderXtreamAccounts() {
+        val pack = currentPack()
+        xtreamAccountsContainer.removeAllViews()
+        if (xtreamPlaylists.isEmpty()) {
+            xtreamAccountsContainer.addView(TextView(context).apply {
+                text = "Henüz kayıtlı Xtream IPTV hesabı yok. Yukarıdan sunucu, kullanıcı adı ve şifrenizi ekleyip IPTV Oynatıcı'dan izleyebilirsiniz."
+                textSize = 12f
+                setTextColor(pack.textSecondary)
+                setPadding(6, 6, 6, 10)
+            })
+            return
+        }
+
+        val btnH = dp(36)
+        for (i in xtreamPlaylists.indices) {
+            val item = xtreamPlaylists[i]
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                setPadding(16, 12, 12, 12)
+                background = ThemeEngine.roundedBox(context, pack.inputBg, pack.cardBorder, 10f)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(8) }
+            }
+            val tv = TextView(context).apply {
+                text = "${item.name}\n${formatXtreamSubtitle(item.url)}"
+                textSize = 12f; setTextColor(pack.textPrimary)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    rightMargin = dp(8)
+                }
+            }
+            val playBtn = Button(context).apply {
+                text = "▶ İzle"; textSize = 11f; isAllCaps = false; setTextColor(0xFFFFFFFF.toInt())
+                background = ThemeEngine.accentButton3D(context, pack, 8f)
+                setPadding(14, 0, 14, 0)
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, btnH).apply {
+                    rightMargin = dp(6)
+                }
+                setOnClickListener {
+                    pendingIptvAccountIndex = i
+                    openAppById("iptv")
+                }
+            }
+            val delBtn = Button(context).apply {
+                text = "🗑 Sil"; textSize = 11f; isAllCaps = false; setTextColor(0xFFFFFFFF.toInt())
+                background = ThemeEngine.roundedBox(context, 0xFFDC2626.toInt(), 0xFF991B1B.toInt(), 8f)
+                setPadding(14, 0, 14, 0)
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, btnH)
+                setOnClickListener {
+                    AlertDialog.Builder(context)
+                        .setTitle("Xtream Hesabını Sil")
+                        .setMessage("'${item.name}' hesabını silmek istediğinize emin misiniz?")
+                        .setPositiveButton("Evet, Sil") { _, _ ->
+                            xtreamPlaylists.removeAt(i)
+                            saveXtreamPlaylists()
+                            renderXtreamAccounts()
+                            Toast.makeText(context, "${item.name} silindi.", Toast.LENGTH_SHORT).show()
+                        }
+                        .setNegativeButton("İptal", null)
+                        .show()
+                }
+            }
+            row.addView(tv); row.addView(playBtn); row.addView(delBtn)
+            xtreamAccountsContainer.addView(row)
+        }
     }
 
     private fun renderSettingsPlaylists() {
@@ -3297,6 +3515,8 @@ class KokpitController(private val context: Context, private val rootView: View)
 
     private fun buildPlaylistChips() {
         val pack = currentPack()
+        val list = activePlaylists()
+        val favList = activeFavorites()
         playlistChipsContainer.removeAllViews()
         fun addChip(label: String, isSelected: Boolean, onClick: () -> Unit) {
             val btn = Button(context).apply {
@@ -3310,20 +3530,21 @@ class KokpitController(private val context: Context, private val rootView: View)
             }
             playlistChipsContainer.addView(btn)
         }
-        if (playlists.size > 1) {
-            addChip("🌐 Tüm Listeler", currentPlaylistIndex == -2) {
+        if (list.size > 1) {
+            val allLabel = if (isIptvActiveMode) "🌐 Tüm Hesaplar" else "🌐 Tüm Listeler"
+            addChip(allLabel, currentPlaylistIndex == -2) {
                 currentPlaylistIndex = -2; selectedCategory = "ALL"; btnCategoryFilter.text = "Tüm kanallar ▾"
                 buildPlaylistChips(); fetchAllPlaylistsMerged()
             }
         }
-        addChip("⭐ Favoriler (${favoriteChannels.size})", currentPlaylistIndex == -1) {
+        addChip("⭐ Favoriler (${favList.size})", currentPlaylistIndex == -1) {
             currentPlaylistIndex = -1; selectedCategory = "ALL"; btnCategoryFilter.text = "Tüm kanallar ▾"
             buildPlaylistChips()
-            allChannels.clear(); allChannels.addAll(favoriteChannels)
+            allChannels.clear(); allChannels.addAll(favList)
             filterChannels(editChannelSearch.text.toString(), preserveScroll = false)
         }
-        for (i in playlists.indices) {
-            addChip(playlists[i].name, i == currentPlaylistIndex) {
+        for (i in list.indices) {
+            addChip(list[i].name, i == currentPlaylistIndex) {
                 currentPlaylistIndex = i; selectedCategory = "ALL"; btnCategoryFilter.text = "Tüm kanallar ▾"
                 buildPlaylistChips(); fetchSinglePlaylist(i)
             }
@@ -3332,13 +3553,15 @@ class KokpitController(private val context: Context, private val rootView: View)
 
     private fun autoStartRememberedOrFirst() {
         if (!tvAutoResumeLast || currentPlayingChannel != null || filteredChannels.isEmpty()) return
-        val lastUrl = getProfilePrefs().getString("last_tv_channel_url", "") ?: ""
+        val lastKey = if (isIptvActiveMode) "last_iptv_channel_url" else "last_tv_channel_url"
+        val lastUrl = getProfilePrefs().getString(lastKey, "") ?: ""
         val idx = if (lastUrl.isNotEmpty()) filteredChannels.indexOfFirst { it.url == lastUrl } else -1
         playChannelAt(if (idx >= 0) idx else 0)
     }
 
     private fun fetchAllPlaylistsMerged() {
-        val snapshot = playlists.toList()
+        val modeAtStart = isIptvActiveMode
+        val snapshot = activePlaylists().toList()
         txtNowPlaying.text = "⏳ Kanallar hazırlanıyor..."
         Thread {
             val cachedMerged = mutableListOf<ProStreamEngine.StreamItem>()
@@ -3351,7 +3574,7 @@ class KokpitController(private val context: Context, private val rootView: View)
             }
             if (cachedMerged.isNotEmpty()) {
                 mainHandler.post {
-                    if (currentPlaylistIndex != -2) return@post
+                    if (isIptvActiveMode != modeAtStart || currentPlaylistIndex != -2) return@post
                     allChannels.clear(); allChannels.addAll(cachedMerged)
                     filterChannels(editChannelSearch.text.toString(), preserveScroll = false)
                     autoStartRememberedOrFirst()
@@ -3373,7 +3596,7 @@ class KokpitController(private val context: Context, private val rootView: View)
                 }
             }
             mainHandler.post {
-                if (currentPlaylistIndex != -2) return@post
+                if (isIptvActiveMode != modeAtStart || currentPlaylistIndex != -2) return@post
                 if (freshMerged.isNotEmpty()) {
                     allChannels.clear(); allChannels.addAll(freshMerged)
                     filterChannels(editChannelSearch.text.toString(), preserveScroll = true)
@@ -3386,8 +3609,10 @@ class KokpitController(private val context: Context, private val rootView: View)
     }
 
     private fun fetchSinglePlaylist(index: Int) {
-        if (index !in playlists.indices) return
-        val pl = playlists[index]
+        val modeAtStart = isIptvActiveMode
+        val list = activePlaylists()
+        if (index !in list.indices) return
+        val pl = list[index]
         if (ProStreamEngine.isDirectStream(pl.url)) {
             val single = listOf(ProStreamEngine.StreamItem(pl.name, pl.url, pl.name, "Doğrudan Yayın"))
             allChannels.clear(); allChannels.addAll(single)
@@ -3403,7 +3628,7 @@ class KokpitController(private val context: Context, private val rootView: View)
                 val parsed = ProStreamEngine.parseM3u(cached, pl.name)
                 if (parsed.isNotEmpty()) {
                     mainHandler.post {
-                        if (currentPlaylistIndex != index) return@post
+                        if (isIptvActiveMode != modeAtStart || currentPlaylistIndex != index) return@post
                         allChannels.clear(); allChannels.addAll(parsed)
                         filterChannels(editChannelSearch.text.toString(), preserveScroll = false)
                         autoStartRememberedOrFirst()
@@ -3415,7 +3640,7 @@ class KokpitController(private val context: Context, private val rootView: View)
                 if (ProStreamEngine.isHlsManifestText(freshText)) {
                     val one = listOf(ProStreamEngine.StreamItem(pl.name, pl.url, pl.name, "Canlı Yayın"))
                     mainHandler.post {
-                        if (currentPlaylistIndex != index) return@post
+                        if (isIptvActiveMode != modeAtStart || currentPlaylistIndex != index) return@post
                         allChannels.clear(); allChannels.addAll(one)
                         filterChannels(editChannelSearch.text.toString(), preserveScroll = false)
                         playChannelAt(0)
@@ -3426,14 +3651,26 @@ class KokpitController(private val context: Context, private val rootView: View)
                 if (freshList.isNotEmpty()) {
                     ProStreamEngine.writeCache(cf, freshText)
                     mainHandler.post {
-                        if (currentPlaylistIndex != index) return@post
+                        if (isIptvActiveMode != modeAtStart || currentPlaylistIndex != index) return@post
                         allChannels.clear(); allChannels.addAll(freshList)
                         filterChannels(editChannelSearch.text.toString(), preserveScroll = true)
                         autoStartRememberedOrFirst()
                     }
+                } else if (cached == null) {
+                    mainHandler.post {
+                        if (isIptvActiveMode == modeAtStart && currentPlaylistIndex == index) {
+                            txtNowPlaying.text = "⚠ Hesapta kanal bulunamadı (bilgileri kontrol edin)"
+                        }
+                    }
                 }
             } catch (_: Exception) {
-                if (cached == null) mainHandler.post { txtNowPlaying.text = "⚠ Liste yüklenemedi" }
+                if (cached == null) {
+                    mainHandler.post {
+                        if (isIptvActiveMode == modeAtStart && currentPlaylistIndex == index) {
+                            txtNowPlaying.text = "⚠ Liste yüklenemedi (sunucu / şifre kontrol edin)"
+                        }
+                    }
+                }
             }
         }.start()
     }
@@ -3608,6 +3845,7 @@ class KokpitController(private val context: Context, private val rootView: View)
             renderAdminKeys()
         }
         renderSettingsPlaylists()
+        renderXtreamAccounts()
         renderAppVisibilityControls()
         showSettingsTab(initialTab)
         updateLicenseIndicators()
@@ -3623,7 +3861,11 @@ class KokpitController(private val context: Context, private val rootView: View)
         secLicense.visibility = if (index == 4) View.VISIBLE else View.GONE
         secGeneral.visibility = if (index == 5) View.VISIBLE else View.GONE
 
-        if (index == 2) {
+        if (index == 0) {
+            renderSettingsPlaylists()
+        } else if (index == 1) {
+            renderXtreamAccounts()
+        } else if (index == 2) {
             refreshPlayerPrefsUi()
             refreshSystemHealthUi()
         } else if (index == 4) {
