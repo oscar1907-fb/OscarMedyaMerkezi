@@ -43,8 +43,10 @@ class BackgroundSyncWorker(
         private const val NOTIF_ID_ANNOUNCEMENT = 4101
         private const val NOTIF_ID_UPDATE = 4102
 
-        private const val DUYURU_URL =
-            "https://bkmlojfiloyonetimi-gif.github.io/AracMedyaMerkezi/duyuru.json"
+        private const val DUYURU_API_URL =
+            "https://api.github.com/repos/bkmlojfiloyonetimi-gif/AracMedyaMerkezi/contents/docs/duyuru.json"
+        private const val DUYURU_RAW_URL =
+            "https://raw.githubusercontent.com/bkmlojfiloyonetimi-gif/AracMedyaMerkezi/main/docs/duyuru.json"
         private const val RELEASE_API_URL =
             "https://api.github.com/repos/bkmlojfiloyonetimi-gif/AracMedyaMerkezi/releases/latest"
 
@@ -140,15 +142,37 @@ class BackgroundSyncWorker(
         return Result.success()
     }
 
-    private fun checkAnnouncementInBackground() {
+    private fun fetchAnnouncementJson(): String? {
         try {
-            val conn = (URL("$DUYURU_URL?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection).apply {
+            val apiConn = (URL(DUYURU_API_URL).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 7000
+                readTimeout = 7000
+                setRequestProperty("Accept", "application/vnd.github.raw+json")
+                setRequestProperty("User-Agent", "AracMedyaMerkezi")
+                setRequestProperty("Cache-Control", "no-cache")
+            }
+            if (apiConn.responseCode == 200) {
+                return BufferedReader(InputStreamReader(apiConn.inputStream, Charsets.UTF_8)).use { it.readText() }
+            }
+        } catch (_: Throwable) {}
+
+        return try {
+            val rawConn = (URL("$DUYURU_RAW_URL?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection).apply {
                 connectTimeout = 7000
                 readTimeout = 7000
                 setRequestProperty("Cache-Control", "no-cache")
             }
-            if (conn.responseCode != 200) return
-            val body = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
+            if (rawConn.responseCode == 200) {
+                BufferedReader(InputStreamReader(rawConn.inputStream, Charsets.UTF_8)).use { it.readText() }
+            } else null
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun checkAnnouncementInBackground() {
+        try {
+            val body = fetchAnnouncementJson() ?: return
             val json = JSONObject(body)
             if (!json.optBoolean("aktif", false)) return
 
