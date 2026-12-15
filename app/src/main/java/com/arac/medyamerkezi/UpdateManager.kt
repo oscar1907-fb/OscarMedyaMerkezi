@@ -114,20 +114,21 @@ object UpdateManager {
         val tag = json.optString("tag_name", "").trim()
         val remoteCode = tag.substringAfterLast('.').toLongOrNull() ?: return null
 
-        var kurulumUrl = ""
         var directUrl = ""
+        var kurulumUrl = ""
         val assets = json.optJSONArray("assets")
         if (assets != null) {
             for (i in 0 until assets.length()) {
                 val a = assets.getJSONObject(i)
                 val name = a.optString("name", "")
                 val dl = a.optString("browser_download_url", "")
-                if (name.equals("AracMedya-Kurulum.apk", ignoreCase = true)) kurulumUrl = dl
-                else if (name.equals("AracMedya.apk", ignoreCase = true)) directUrl = dl
+                if (name.equals("AracMedya.apk", ignoreCase = true)) directUrl = dl
+                else if (name.equals("AracMedya-Kurulum.apk", ignoreCase = true)) kurulumUrl = dl
             }
         }
-        val finalUrl = kurulumUrl.ifEmpty { directUrl }.ifEmpty { PORTAL_URL }
-        val finalName = if (kurulumUrl.isNotEmpty()) "AracMedya-Kurulum.apk" else "AracMedya.apk"
+        // Uygulama içi güncellemede doğrudan ana APK indirilir (silmeden tek adımda üstüne kurar)
+        val finalUrl = directUrl.ifEmpty { kurulumUrl }.ifEmpty { PORTAL_URL }
+        val finalName = if (directUrl.isNotEmpty()) "AracMedya.apk" else "AracMedya-Kurulum.apk"
         val notes = fetchReleaseNotes()
 
         return ReleaseInfo(
