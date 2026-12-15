@@ -1,6 +1,7 @@
 package com.arac.medyamerkezi
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.provider.Settings
 import org.json.JSONArray
 import org.json.JSONObject
@@ -19,6 +20,7 @@ import javax.crypto.spec.SecretKeySpec
 class LicenseManager(private val context: Context) {
 
     companion object {
+        // Bulut senkronizasyonu gelmeden önceki yedek yönetici adresi
         const val ADMIN_EMAIL = "bkmlojfiloyonetimi@gmail.com"
         private const val SECRET_KEY = "BKM_ARAC_MEDYA_2026_HMAC_SECRET_9941"
         private const val TRIAL_DURATION_MS = 24L * 60L * 60L * 1000L // 24 Saat
@@ -48,9 +50,10 @@ class LicenseManager(private val context: Context) {
         val isUnlimited: Boolean = false
     )
 
-    private fun globalPrefs() = context.getSharedPreferences("AracMedya_SecureGlobal", Context.MODE_PRIVATE)
+    private fun globalPrefs(): SharedPreferences =
+        context.getSharedPreferences("AracMedya_SecureGlobal", Context.MODE_PRIVATE)
 
-    private fun userPrefs(email: String) = context.getSharedPreferences(
+    private fun userPrefs(email: String): SharedPreferences = context.getSharedPreferences(
         "AracMedya_Lic_${email.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "_")}",
         Context.MODE_PRIVATE
     )
@@ -76,16 +79,39 @@ class LicenseManager(private val context: Context) {
         globalPrefs().edit().remove("logged_in_email").apply()
     }
 
+    /** Buluttan (remote_config.json) çekilen dinamik yönetici listesi */
+    fun getAdminEmails(): List<String> {
+        val raw = globalPrefs().getString("cached_admin_emails_json", null)
+        if (!raw.isNullOrBlank()) {
+            val out = mutableListOf<String>()
+            try {
+                val arr = JSONArray(raw)
+                for (i in 0 until arr.length()) {
+                    val m = arr.optString(i, "").trim().lowercase(Locale.ROOT)
+                    if (m.contains("@")) out.add(m)
+                }
+            } catch (_: Exception) {}
+            if (out.isNotEmpty()) return out
+        }
+        return listOf(ADMIN_EMAIL.lowercase(Locale.ROOT))
+    }
+
     fun isAdmin(email: String?): Boolean {
-        return email?.trim()?.equals(ADMIN_EMAIL, ignoreCase = true) == true
+        val clean = email?.trim()?.lowercase(Locale.ROOT) ?: return false
+        if (clean.isEmpty()) return false
+        return getAdminEmails().any { it.equals(clean, ignoreCase = true) }
     }
 
     private fun requireAdmin(): Boolean = isAdmin(getLoggedInEmail())
 
+    fun getLicenseApiUrl(): String {
+        return globalPrefs().getString("cloud_license_api_url", "")?.trim() ?: ""
+    }
+
     // =========================================================
     // KARA LİSTE (İPTAL/SİLİNEN) VE KULLANILMIŞ ANAHTAR DEPOLARI
     // =========================================================
-    private fun getStringSetFromJson(prefs: android.content.SharedPreferences, prefKey: String): MutableSet<String> {
+    private fun getStringSetFromJson(prefs: SharedPreferences, prefKey: String): MutableSet<String> {
         val raw = prefs.getString(prefKey, null) ?: return LinkedHashSet()
         val out = LinkedHashSet<String>()
         try {
@@ -98,7 +124,7 @@ class LicenseManager(private val context: Context) {
         return out
     }
 
-    private fun saveStringSetToJson(prefs: android.content.SharedPreferences, prefKey: String, set: Set<String>) {
+    private fun saveStringSetToJson(prefs: SharedPreferences, prefKey: String, set: Set<String>) {
         val arr = JSONArray()
         for (item in set) arr.put(item)
         prefs.edit().putString(prefKey, arr.toString()).apply()
@@ -155,7 +181,7 @@ class LicenseManager(private val context: Context) {
     }
 
     // =========================================================
-    // MERKEZİ UYGULAMA ADI + BULUT KARA LİSTE SENKRONİZASYONU
+    // MERKEZİ BULUT SENKRONİZASYONU (UYGULAMA ADI + YÖNETİCİLER + KARA LİSTE)
     // =========================================================
     fun getAppName(): String {
         return globalPrefs().getString("global_app_name", "MEDIA CAR")?.takeIf { it.isNotBlank() } ?: "MEDIA CAR"
@@ -193,12 +219,41 @@ class LicenseManager(private val context: Context) {
                 if (conn.responseCode == 200) {
                     val body = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
                     val json = JSONObject(body)
+                    val editor = globalPrefs().edit()
+                    var changed = false
+
                     val remoteName = json.optString("appName", "").trim()
                     if (remoteName.isNotEmpty() && remoteName != getAppName()) {
-                        globalPrefs().edit().putString("global_app_name", remoteName).apply()
-                        onUpdated(remoteName)
+                        editor.putString("global_app_name", remoteName)
+                        changed = true
                     }
-                    // Bulut kara liste senkronizasyonu (uzaktan iptal/silme desteği)
+
+                    // Dinamik yönetici e-posta listesi (tekil adminEmail veya çoğul adminEmails)
+                    val adminsArr = json.optJSONArray("adminEmails")
+                    val parsedAdmins = JSONArray()
+                    if (adminsArr != null) {
+                        for (i in 0 until adminsArr.length()) {
+                            val m = adminsArr.optString(i, "").trim().lowercase(Locale.ROOT)
+                            if (m.contains("@")) parsedAdmins.put(m)
+                        }
+                    } else {
+                        val singleAdmin = json.optString("adminEmail", "").trim().lowercase(Locale.ROOT)
+                        if (singleAdmin.contains("@")) parsedAdmins.put(singleAdmin)
+                    }
+                    if (parsedAdmins.length() > 0) {
+                        editor.putString("cached_admin_emails_json", parsedAdmins.toString())
+                        changed = true
+                    }
+
+                    // Bulut lisans veritabanı adresi (Aşama 4 için hazır)
+                    val apiUrl = json.optString("licenseApiUrl", "").trim()
+                    if (apiUrl.isNotEmpty()) {
+                        editor.putString("cloud_license_api_url", apiUrl)
+                    }
+
+                    editor.apply()
+
+                    // Bulut kara liste senkronizasyonu
                     val blockedArr = json.optJSONArray("blockedKeys")
                     if (blockedArr != null) {
                         val set = getStringSetFromJson(globalPrefs(), "blocked_license_keys")
@@ -207,6 +262,11 @@ class LicenseManager(private val context: Context) {
                             if (bk.isNotEmpty()) set.add(bk)
                         }
                         saveStringSetToJson(globalPrefs(), "blocked_license_keys", set)
+                        changed = true
+                    }
+
+                    if (changed) {
+                        onUpdated(getAppName())
                     }
                 }
             } catch (_: Exception) {}
@@ -220,9 +280,10 @@ class LicenseManager(private val context: Context) {
         }
         val urlStr = getRemoteConfigUrl()
         if (!urlStr.contains("script.google.com")) {
-            onDone(true, "Yerel ad güncellendi. Tüm telefonlarda otomatik değişmesi için GitHub'daki remote_config.json dosyasını veya Apps Script bağlantısını güncelleyin.")
+            onDone(true, "Yerel ad güncellendi. Tüm telefonlarda değişmesi için GitHub'daki remote_config.json dosyasını güncelleyin.")
             return
         }
+        val activeAdmin = getLoggedInEmail() ?: ADMIN_EMAIL
         Thread {
             try {
                 val conn = URL(urlStr).openConnection() as HttpURLConnection
@@ -233,8 +294,8 @@ class LicenseManager(private val context: Context) {
                 conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                 val payload = JSONObject().apply {
                     put("appName", newName)
-                    put("adminEmail", ADMIN_EMAIL)
-                    put("sig", hmacHex("$ADMIN_EMAIL|$newName", "APPNAME"))
+                    put("adminEmail", activeAdmin)
+                    put("sig", hmacHex("$activeAdmin|$newName", "APPNAME"))
                 }
                 OutputStreamWriter(conn.outputStream).use { it.write(payload.toString()) }
                 val ok = conn.responseCode in 200..302
@@ -277,7 +338,6 @@ class LicenseManager(private val context: Context) {
         val savedSig = prefs.getString("active_license_sig", null)
 
         if (!savedKey.isNullOrEmpty() && savedSig != null) {
-            // 1. Silinen veya iptal edilen anahtarı anında geçersiz kıl ve kullanıcıyı düşür
             if (isKeyBlocked(savedKey)) {
                 clearUserActiveLicense(clean)
             } else {
@@ -295,7 +355,6 @@ class LicenseManager(private val context: Context) {
                         }
                         return AccessStatus(true, false, true, 0L, label, devId, rem, false)
                     } else {
-                        // Süresi dolmuş lisansı temizle
                         clearUserActiveLicense(clean)
                     }
                 } else {
@@ -378,17 +437,14 @@ class LicenseManager(private val context: Context) {
         val cleanMail = email.trim().lowercase(Locale.ROOT)
         val key = rawKey.trim().uppercase(Locale.ROOT)
 
-        // 1. İptal edilmiş veya silinmiş anahtar kesinlikle kabul edilmez
         if (isKeyBlocked(key)) {
             return Pair(false, "Bu lisans anahtarı yönetici tarafından iptal edilmiş veya silinmiştir.")
         }
 
-        // 2. Daha önce kullanılmış anahtarın tekrar kullanılmasını engelle
         if (isKeyAlreadyConsumed(key, cleanMail)) {
             return Pair(false, "Bu lisans anahtarı daha önce kullanılmış! Aynı anahtar tekrar aktif edilemez.")
         }
 
-        // 3. Kriptografik Gmail + Plan doğrulaması
         val planCode = verifyKeyForEmail(key, cleanMail)
             ?: return Pair(false, "Geçersiz anahtar veya bu Gmail ($cleanMail) ile uyuşmuyor.")
 
@@ -483,7 +539,6 @@ class LicenseManager(private val context: Context) {
         return true
     }
 
-    /** Soft-delete: Kayıt listede 'DELETED' olarak kalır, kullanıcı anında düşürülür ve anahtar tekrar kullanılamaz */
     fun deleteLicense(key: String): Boolean {
         if (!requireAdmin()) return false
         val list = getAdminGeneratedLicenses().toMutableList()
