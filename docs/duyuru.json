@@ -1,7 +1,10 @@
 {
-  "id": "ann_1797339996358",
+  "id": "ann_1797342228288",
   "aktif": true,
-  "baslik": "GÜNCELLEME 123",
+  "baslik": "YENİ SÜRÜM YAYINDA :)",
   "mesaj": "LÜTFEN GÜNCELLEME ALINIZ",
-  "yenilikler": []
+  "yenilikler": [
+    "Direksiyon medya tuşları yenildendi",
+    "bildiirm çubuğu eklendi"
+  ]
 }
