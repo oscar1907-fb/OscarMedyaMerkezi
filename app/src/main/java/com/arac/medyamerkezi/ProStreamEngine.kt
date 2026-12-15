@@ -1,254 +1,265 @@
 package com.arac.medyamerkezi
 
 import android.content.Context
+import android.net.Uri
 import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
-import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.rtmp.RtmpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
-import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.dash.DashMediaSource
 import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.rtsp.RtspMediaSource
+import androidx.media3.exoplayer.smoothstreaming.SsMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
-import java.io.StringReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
-import java.util.zip.GZIPInputStream
 
 @OptIn(UnstableApi::class)
 object ProStreamEngine {
 
-    const val DEFAULT_UA = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36"
+    const val DEFAULT_UA =
+        "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
     const val FALLBACK_UA = "Lavf/58.76.100"
 
     data class StreamItem(
         val name: String,
         val url: String,
-        val sourceName: String = "Canlı TV",
-        val group: String = "Diğer",
+        val sourceName: String,
+        val group: String = "Genel",
         val logo: String = "",
         val userAgent: String = "",
         val referer: String = ""
     )
 
-    fun createHttpFactory(): DefaultHttpDataSource.Factory {
-        return DefaultHttpDataSource.Factory()
-            .setAllowCrossProtocolRedirects(true)
+    fun createHttpFactory(): DefaultHttpDataSource.Factory =
+        DefaultHttpDataSource.Factory()
             .setUserAgent(DEFAULT_UA)
-            .setConnectTimeoutMs(6000)
-            .setReadTimeoutMs(8000)
-    }
+            .setConnectTimeoutMs(8000)
+            .setReadTimeoutMs(12000)
+            .setAllowCrossProtocolRedirects(true)
 
-    /** 250ms hızlı açılış tamponu + donanım kodek yedeği ile Pro ExoPlayer */
+    /** 250ms hızlı açılış + araç hareket halindeyken donmayı önleyen 6–20sn sürüş tamponu + Android Auto AudioFocus */
     fun createFastPlayer(context: Context, httpFactory: DefaultHttpDataSource.Factory): ExoPlayer {
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(2500, 30000, 250, 1000)
+            .setBufferDurationsMs(
+                6000,   // minBufferMs: hücresel şebeke dalgalanmasına karşı güvenli tampon
+                20000,  // maxBufferMs
+                250,    // bufferForPlaybackMs: anında ilk kare (250ms)
+                1000    // bufferForPlaybackAfterRebufferMs
+            )
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
-        val renderersFactory = DefaultRenderersFactory(context)
-            .setEnableDecoderFallback(true)
-
-        val dataSourceFactory = DefaultDataSource.Factory(context, httpFactory)
+        val trackSelector = DefaultTrackSelector(context)
+        val audioAttributes = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+            .build()
 
         return ExoPlayer.Builder(context)
             .setLoadControl(loadControl)
-            .setRenderersFactory(renderersFactory)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
+            .setTrackSelector(trackSelector)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
+            .setAudioAttributes(audioAttributes, true)
             .build()
     }
 
-    /** Chunkless HLS hazırlığı ile ilk parçayı beklemeden anında yayın başlatır */
+    fun applyQuality(player: ExoPlayer, maxHeight: Int, forceLowestForFastStart: Boolean) {
+        val builder = player.trackSelectionParameters.buildUpon()
+        builder.setForceLowestBitrate(forceLowestForFastStart)
+        if (maxHeight > 0) {
+            builder.setMaxVideoSize(Int.MAX_VALUE, maxHeight)
+        } else {
+            builder.clearVideoSizeConstraints()
+        }
+        player.trackSelectionParameters = builder.build()
+    }
+
+    fun looksHls(url: String): Boolean {
+        val l = url.lowercase(Locale.ROOT)
+        return l.contains(".m3u8") || l.contains("/hls/") || l.contains("format=m3u8") || l.contains("type=m3u8")
+    }
+
+    fun isDirectStream(url: String): Boolean {
+        val l = url.lowercase(Locale.ROOT)
+        return l.startsWith("rtmp://") || l.startsWith("rtsp://") ||
+            l.contains(".m3u8") || l.contains(".mpd") || l.contains(".mp4") ||
+            l.contains(".mkv") || l.contains(".ts") || l.contains(".mp3") || l.contains(".aac")
+    }
+
+    fun isHlsManifestText(text: String): Boolean {
+        val head = text.take(1200)
+        return head.contains("#EXT-X-STREAM-INF") || head.contains("#EXT-X-TARGETDURATION")
+    }
+
     fun buildMediaSource(
         context: Context,
         httpFactory: DefaultHttpDataSource.Factory,
         url: String,
-        useHls: Boolean
+        forceHls: Boolean
     ): MediaSource {
-        val df = DefaultDataSource.Factory(context, httpFactory)
-        val item = MediaItem.Builder()
-            .setUri(url)
-            .setMimeType(if (useHls) MimeTypes.APPLICATION_M3U8 else null)
-            .build()
-        return if (useHls) {
-            HlsMediaSource.Factory(df)
-                .setAllowChunklessPreparation(true)
-                .createMediaSource(item)
-        } else {
-            DefaultMediaSourceFactory(df).createMediaSource(item)
+        val cleanUrl = url.substringBefore("|").trim()
+        val mediaItem = MediaItem.fromUri(Uri.parse(cleanUrl))
+        val l = cleanUrl.lowercase(Locale.ROOT)
+
+        return when {
+            l.startsWith("rtmp://") ->
+                ProgressiveMediaSource.Factory(RtmpDataSource.Factory()).createMediaSource(mediaItem)
+            l.startsWith("rtsp://") ->
+                RtspMediaSource.Factory().createMediaSource(mediaItem)
+            forceHls || looksHls(cleanUrl) ->
+                HlsMediaSource.Factory(httpFactory)
+                    .setAllowChunklessPreparation(true)
+                    .createMediaSource(mediaItem)
+            l.contains(".mpd") ->
+                DashMediaSource.Factory(httpFactory).createMediaSource(mediaItem)
+            l.contains(".ism") ->
+                SsMediaSource.Factory(httpFactory).createMediaSource(mediaItem)
+            else ->
+                DefaultMediaSourceFactory(httpFactory).createMediaSource(mediaItem)
         }
     }
-
-    fun applyQuality(player: ExoPlayer, maxHeight: Int, forceLowestForFastStart: Boolean) {
-        val maxH = if (maxHeight > 0) maxHeight else Int.MAX_VALUE
-        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-            .setForceLowestBitrate(forceLowestForFastStart)
-            .setMaxVideoSize(Int.MAX_VALUE, maxH)
-            .build()
-    }
-
-    fun looksHls(url: String): Boolean {
-        val u = url.lowercase(Locale.ROOT)
-        return u.contains(".m3u8") || u.contains("m3u8?") || u.contains("/hls/")
-    }
-
-    fun isDirectStream(url: String): Boolean {
-        val u = url.lowercase(Locale.ROOT)
-        val path = u.substringBefore("?")
-        if (u.startsWith("rtmp") || u.startsWith("rtsp://") || u.startsWith("udp://")) return true
-        val exts = arrayOf(".mpd", ".ism", ".ts", ".mp4", ".mkv", ".webm", ".avi", ".mov", ".flv", ".mp3", ".aac")
-        return exts.any { path.endsWith(it) } || path.contains(".ism/manifest")
-    }
-
-    fun isHlsManifestText(text: String): Boolean {
-        return text.contains("#EXT-X-TARGETDURATION") ||
-            text.contains("#EXT-X-STREAM-INF") ||
-            text.contains("#EXT-X-MEDIA-SEQUENCE")
-    }
-
-    // ---- Disk Önbelleği (İkinci açılışta 0 saniyede liste yüklenir) ----
 
     fun cacheFile(context: Context, url: String): File {
-        val hash = url.hashCode().toUInt().toString(16)
-        return File(context.cacheDir, "m3u_cache_$hash.m3u")
+        val dir = File(context.cacheDir, "m3u_cache").apply { mkdirs() }
+        return File(dir, "pl_${url.hashCode().toUInt()}.m3u")
     }
 
-    fun readCache(file: File): String? {
-        if (!file.exists()) return null
-        return try {
-            file.readText(Charsets.UTF_8)
-        } catch (_: Exception) {
-            null
-        }
+    fun readCache(file: File): String? = try {
+        if (file.exists() && file.length() > 10L) file.readText() else null
+    } catch (_: Exception) {
+        null
     }
 
     fun writeCache(file: File, text: String) {
         try {
-            file.writeText(text, Charsets.UTF_8)
+            if (text.length > 10) file.writeText(text)
         } catch (_: Exception) {}
     }
 
-    // ---- Gzip & Yönlendirme Destekli M3U İndirme ----
-
     fun downloadText(urlStr: String): String {
-        var address = urlStr
+        var current = urlStr.trim()
         var conn: HttpURLConnection? = null
         for (i in 0 until 5) {
-            conn = URL(address).openConnection() as HttpURLConnection
-            conn.connectTimeout = 8000
-            conn.readTimeout = 14000
-            conn.setRequestProperty("User-Agent", DEFAULT_UA)
-            conn.setRequestProperty("Accept-Encoding", "gzip")
+            conn = (URL(current).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 9000
+                readTimeout = 15000
+                instanceFollowRedirects = false
+                setRequestProperty("User-Agent", DEFAULT_UA)
+                setRequestProperty("Accept", "*/*")
+            }
             val code = conn.responseCode
             val loc = conn.getHeaderField("Location")
             if (code in 300..399 && !loc.isNullOrEmpty()) {
-                address = URL(URL(address), loc).toString()
+                current = URL(URL(current), loc).toString()
                 conn.disconnect()
             } else {
                 break
             }
         }
-        val activeConn = conn ?: throw IllegalStateException("Bağlantı kurulamadı")
-        var stream = activeConn.inputStream
-        if ("gzip".equals(activeConn.contentEncoding, ignoreCase = true)) {
-            stream = GZIPInputStream(stream)
-        }
-        return BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
-    }
-
-    // ---- Logo, Kategori, User-Agent ve Referer Destekli M3U Ayrıştırıcı ----
-
-    fun parseM3u(text: String, sourceName: String): List<StreamItem> {
-        val out = mutableListOf<StreamItem>()
-        BufferedReader(StringReader(text)).use { reader ->
-            var line: String?
-            var name: String? = null
-            var group = "Diğer"
-            var logo = ""
-            var ua = ""
-            var ref = ""
-
-            while (reader.readLine().also { line = it } != null) {
-                val trimmed = line!!.trim()
-                if (trimmed.isEmpty()) continue
-
-                when {
-                    trimmed.startsWith("#EXTINF") -> {
-                        val comma = trimmed.lastIndexOf(',')
-                        name = if (comma >= 0 && comma + 1 < trimmed.length) {
-                            trimmed.substring(comma + 1).trim()
-                        } else {
-                            "Kanal ${out.size + 1}"
-                        }
-                        group = extractAttr(trimmed, "group-title").ifEmpty { "Diğer" }
-                        logo = extractAttr(trimmed, "tvg-logo")
-                        ua = ""
-                        ref = ""
-                    }
-                    trimmed.startsWith("#EXTGRP:") -> {
-                        val g = trimmed.substring(8).trim()
-                        if (g.isNotEmpty()) group = g
-                    }
-                    trimmed.startsWith("#EXTVLCOPT:http-user-agent=") -> {
-                        ua = trimmed.substringAfter("=").trim()
-                    }
-                    trimmed.startsWith("#EXTVLCOPT:http-referrer=") -> {
-                        ref = trimmed.substringAfter("=").trim()
-                    }
-                    !trimmed.startsWith("#") && trimmed.contains("://") -> {
-                        val parts = trimmed.split("|", limit = 2)
-                        val cleanUrl = parts[0].trim()
-                        var itemUa = ua
-                        var itemRef = ref
-                        if (parts.size > 1) {
-                            for (kvStr in parts[1].split("&")) {
-                                val kv = kvStr.split("=", limit = 2)
-                                if (kv.size == 2) {
-                                    if (kv[0].equals("User-Agent", ignoreCase = true)) itemUa = kv[1]
-                                    if (kv[0].equals("Referer", ignoreCase = true)) itemRef = kv[1]
-                                }
-                            }
-                        }
-                        val finalName = name?.ifEmpty { null } ?: guessTail(cleanUrl)
-                        out.add(
-                            StreamItem(
-                                name = finalName,
-                                url = cleanUrl,
-                                sourceName = sourceName,
-                                group = group,
-                                logo = logo,
-                                userAgent = itemUa,
-                                referer = itemRef
-                            )
-                        )
-                        name = null
-                        ua = ""
-                        ref = ""
-                    }
-                }
-            }
-        }
-        return out
+        val active = conn ?: throw IllegalStateException("Bağlantı kurulamadı")
+        return BufferedReader(InputStreamReader(active.inputStream, Charsets.UTF_8)).use { it.readText() }
     }
 
     private fun extractAttr(line: String, attr: String): String {
-        val key = "$attr=\""
-        val start = line.indexOf(key)
-        if (start < 0) return ""
-        val end = line.indexOf('"', start + key.length)
-        return if (end > start + key.length) line.substring(start + key.length, end).trim() else ""
+        val regex = Regex("""$attr="([^"]*)"""", RegexOption.IGNORE_CASE)
+        return regex.find(line)?.groupValues?.getOrNull(1)?.trim() ?: ""
     }
 
-    private fun guessTail(url: String): String {
-        val s = url.substringBefore("?").trimEnd('/')
-        val tail = s.substringAfterLast('/')
-        return tail.ifEmpty { "Yayın" }
+    fun parseM3u(text: String, sourceName: String): List<StreamItem> {
+        val list = mutableListOf<StreamItem>()
+        val seenUrls = HashSet<String>()
+
+        var curName = ""
+        var curGroup = "Genel"
+        var curLogo = ""
+        var curUa = ""
+        var curRef = ""
+
+        for (rawLine in text.lineSequence()) {
+            val line = rawLine.trim()
+            if (line.isEmpty()) continue
+
+            when {
+                line.startsWith("#EXTINF", ignoreCase = true) -> {
+                    curLogo = extractAttr(line, "tvg-logo")
+                    curGroup = extractAttr(line, "group-title").ifEmpty { "Genel" }
+                    val attrUa = extractAttr(line, "http-user-agent")
+                    if (attrUa.isNotEmpty()) curUa = attrUa
+                    val attrRef = extractAttr(line, "http-referrer").ifEmpty { extractAttr(line, "http-referer") }
+                    if (attrRef.isNotEmpty()) curRef = attrRef
+                    val commaIdx = line.lastIndexOf(',')
+                    curName = if (commaIdx >= 0 && commaIdx < line.length - 1) {
+                        line.substring(commaIdx + 1).trim()
+                    } else {
+                        "Kanal ${list.size + 1}"
+                    }
+                }
+                line.startsWith("#EXTVLCOPT:", ignoreCase = true) -> {
+                    val opt = line.substringAfter(":")
+                    val lOpt = opt.lowercase(Locale.ROOT)
+                    if (lOpt.startsWith("http-user-agent=")) curUa = opt.substringAfter("=").trim()
+                    else if (lOpt.startsWith("http-referrer=") || lOpt.startsWith("http-referer=")) curRef = opt.substringAfter("=").trim()
+                }
+                line.startsWith("#KODIPROP:", ignoreCase = true) -> {
+                    val opt = line.substringAfter(":")
+                    val lOpt = opt.lowercase(Locale.ROOT)
+                    if (lOpt.contains("user-agent=")) curUa = opt.substringAfter("user-agent=").substringBefore("&").trim()
+                    if (lOpt.contains("referer=")) curRef = opt.substringAfter("referer=").substringBefore("&").trim()
+                }
+                !line.startsWith("#") -> {
+                    var streamUrl = line
+                    var pipeUa = curUa
+                    var pipeRef = curRef
+                    if (streamUrl.contains("|")) {
+                        val parts = streamUrl.split("|", limit = 2)
+                        streamUrl = parts[0].trim()
+                        val params = parts[1].split("&")
+                        for (p in params) {
+                            val kv = p.split("=", limit = 2)
+                            if (kv.size == 2) {
+                                val k = kv[0].trim().lowercase(Locale.ROOT)
+                                val v = Uri.decode(kv[1].trim())
+                                if (k == "user-agent") pipeUa = v
+                                else if (k == "referer" || k == "referrer") pipeRef = v
+                            }
+                        }
+                    }
+                    if (streamUrl.startsWith("http://", ignoreCase = true) ||
+                        streamUrl.startsWith("https://", ignoreCase = true) ||
+                        streamUrl.startsWith("rtmp://", ignoreCase = true) ||
+                        streamUrl.startsWith("rtsp://", ignoreCase = true)
+                    ) {
+                        if (seenUrls.add(streamUrl)) {
+                            list.add(
+                                StreamItem(
+                                    name = curName.ifEmpty { "Kanal ${list.size + 1}" },
+                                    url = streamUrl,
+                                    sourceName = sourceName,
+                                    group = curGroup,
+                                    logo = curLogo,
+                                    userAgent = pipeUa,
+                                    referer = pipeRef
+                                )
+                            )
+                        }
+                    }
+                    curName = ""; curGroup = "Genel"; curLogo = ""; curUa = ""; curRef = ""
+                }
+            }
+        }
+        return list
     }
 }
