@@ -2,6 +2,7 @@ package com.arac.medyamerkezi
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.net.Uri
 import android.provider.Settings
 import org.json.JSONArray
 import org.json.JSONObject
@@ -20,12 +21,18 @@ import javax.crypto.spec.SecretKeySpec
 class LicenseManager(private val context: Context) {
 
     companion object {
-        // Bulut senkronizasyonu gelmeden önceki yedek yönetici adresi
         const val ADMIN_EMAIL = "bkmlojfiloyonetimi@gmail.com"
         private const val SECRET_KEY = "BKM_ARAC_MEDYA_2026_HMAC_SECRET_9941"
+        private const val CLOUD_API_TOKEN = "BKM_ARAC_MEDYA_2026_CLOUD_9941"
         private const val TRIAL_DURATION_MS = 24L * 60L * 60L * 1000L // 24 Saat
         const val DEFAULT_REMOTE_CONFIG_URL =
             "https://raw.githubusercontent.com/bkmlojfiloyonetimi-gif/AracMedyaMerkezi/main/remote_config.json"
+
+        @Volatile
+        private var lastActiveKeyCloudCheckMs = 0L
+
+        @Volatile
+        private var lastAdminListCloudSyncMs = 0L
     }
 
     data class GeneratedLicense(
@@ -73,13 +80,17 @@ class LicenseManager(private val context: Context) {
         val clean = email.trim().lowercase(Locale.ROOT)
         globalPrefs().edit().putString("logged_in_email", clean).apply()
         ensureTrialStarted(clean)
+        lastActiveKeyCloudCheckMs = 0L
+        lastAdminListCloudSyncMs = 0L
+        if (isAdmin(clean)) {
+            syncAdminListFromCloudAsync(force = true)
+        }
     }
 
     fun logout() {
         globalPrefs().edit().remove("logged_in_email").apply()
     }
 
-    /** Buluttan (remote_config.json) çekilen dinamik yönetici listesi */
     fun getAdminEmails(): List<String> {
         val raw = globalPrefs().getString("cached_admin_emails_json", null)
         if (!raw.isNullOrBlank()) {
@@ -134,14 +145,15 @@ class LicenseManager(private val context: Context) {
         val cleanKey = key.trim().uppercase(Locale.ROOT)
         if (cleanKey.isEmpty()) return
         val set = getStringSetFromJson(globalPrefs(), "blocked_license_keys")
-        set.add(cleanKey)
-        saveStringSetToJson(globalPrefs(), "blocked_license_keys", set)
+        if (set.add(cleanKey)) {
+            saveStringSetToJson(globalPrefs(), "blocked_license_keys", set)
+        }
     }
 
     private fun isKeyBlocked(key: String): Boolean {
         val cleanKey = key.trim().uppercase(Locale.ROOT)
         if (getStringSetFromJson(globalPrefs(), "blocked_license_keys").contains(cleanKey)) return true
-        val item = getAdminGeneratedLicenses().firstOrNull { it.key.equals(cleanKey, ignoreCase = true) }
+        val item = readLocalAdminLicenses().firstOrNull { it.key.equals(cleanKey, ignoreCase = true) }
         return item != null && (item.status == "REVOKED" || item.status == "DELETED")
     }
 
@@ -161,7 +173,7 @@ class LicenseManager(private val context: Context) {
         val cleanKey = key.trim().uppercase(Locale.ROOT)
         if (getStringSetFromJson(globalPrefs(), "used_license_keys").contains(cleanKey)) return true
         if (getStringSetFromJson(userPrefs(email), "consumed_license_keys").contains(cleanKey)) return true
-        val item = getAdminGeneratedLicenses().firstOrNull { it.key.equals(cleanKey, ignoreCase = true) }
+        val item = readLocalAdminLicenses().firstOrNull { it.key.equals(cleanKey, ignoreCase = true) }
         if (item != null && item.status != "UNUSED") return true
         return false
     }
@@ -178,6 +190,159 @@ class LicenseManager(private val context: Context) {
                 .remove("active_license_sig")
                 .apply()
         }
+    }
+
+    // =========================================================
+    // GOOGLE SHEETS BULUT VERİTABANI İLETİŞİMİ
+    // =========================================================
+    private fun httpGetFollowRedirects(urlStr: String): String? {
+        var current = urlStr
+        var conn: HttpURLConnection? = null
+        for (i in 0 until 5) {
+            conn = (URL(current).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 7000
+                readTimeout = 9000
+                instanceFollowRedirects = false
+                setRequestProperty("Cache-Control", "no-cache")
+            }
+            val code = conn.responseCode
+            val loc = conn.getHeaderField("Location")
+            if (code in 300..399 && !loc.isNullOrEmpty()) {
+                current = URL(URL(current), loc).toString()
+                conn.disconnect()
+            } else {
+                break
+            }
+        }
+        val active = conn ?: return null
+        if (active.responseCode != 200) return null
+        return BufferedReader(InputStreamReader(active.inputStream, Charsets.UTF_8)).use { it.readText() }
+    }
+
+    private fun httpPostJsonFollowRedirects(urlStr: String, payload: JSONObject): String? {
+        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            connectTimeout = 8000
+            readTimeout = 10000
+            instanceFollowRedirects = false
+            setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+        }
+        OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(payload.toString()) }
+        val code = conn.responseCode
+        val loc = conn.getHeaderField("Location")
+        if (code in 300..399 && !loc.isNullOrEmpty()) {
+            val nextUrl = URL(URL(urlStr), loc).toString()
+            conn.disconnect()
+            return httpGetFollowRedirects(nextUrl)
+        }
+        if (code != 200) return null
+        return BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
+    }
+
+    private fun pushLicenseActionToCloudAsync(payload: JSONObject, onResult: ((JSONObject?) -> Unit)? = null) {
+        val apiUrl = getLicenseApiUrl()
+        if (apiUrl.isEmpty()) return
+        Thread {
+            try {
+                payload.put("token", CLOUD_API_TOKEN)
+                val body = httpPostJsonFollowRedirects(apiUrl, payload)
+                val json = if (!body.isNullOrBlank()) JSONObject(body) else null
+                onResult?.invoke(json)
+            } catch (_: Exception) {
+                onResult?.invoke(null)
+            }
+        }.start()
+    }
+
+    private fun verifyActiveLicenseWithCloudAsync(email: String, key: String) {
+        val apiUrl = getLicenseApiUrl()
+        if (apiUrl.isEmpty()) return
+        val now = System.currentTimeMillis()
+        if (now - lastActiveKeyCloudCheckMs < 30_000L) return
+        lastActiveKeyCloudCheckMs = now
+
+        Thread {
+            try {
+                val queryUrl =
+                    "$apiUrl?token=${Uri.encode(CLOUD_API_TOKEN)}&action=check&key=${Uri.encode(key)}&email=${Uri.encode(email)}&t=$now"
+                val body = httpGetFollowRedirects(queryUrl) ?: return@Thread
+                val json = JSONObject(body)
+                if (!json.optBoolean("ok", false)) return@Thread
+                val blocked = json.optBoolean("blocked", false)
+                val status = json.optString("status", "")
+                if (blocked || status == "REVOKED" || status == "DELETED") {
+                    addBlockedKey(key)
+                    clearUserActiveLicense(email, key)
+                }
+            } catch (_: Exception) {}
+        }.start()
+    }
+
+    fun syncAdminListFromCloudAsync(force: Boolean = false) {
+        val apiUrl = getLicenseApiUrl()
+        if (apiUrl.isEmpty() || !requireAdmin()) return
+        val now = System.currentTimeMillis()
+        if (!force && now - lastAdminListCloudSyncMs < 12_000L) return
+        lastAdminListCloudSyncMs = now
+
+        Thread {
+            try {
+                val listUrl = "$apiUrl?token=${Uri.encode(CLOUD_API_TOKEN)}&action=list&t=$now"
+                val body = httpGetFollowRedirects(listUrl) ?: return@Thread
+                val json = JSONObject(body)
+                if (!json.optBoolean("ok", false)) return@Thread
+                val arr = json.optJSONArray("licenses") ?: return@Thread
+
+                val cloudMap = LinkedHashMap<String, GeneratedLicense>()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val k = o.optString("key", "").trim().uppercase(Locale.ROOT)
+                    if (k.isEmpty()) continue
+                    val st = o.optString("status", "UNUSED")
+                    if (st == "REVOKED" || st == "DELETED") {
+                        addBlockedKey(k)
+                    }
+                    cloudMap[k] = GeneratedLicense(
+                        key = k,
+                        targetEmail = o.optString("email", ""),
+                        planCode = o.optString("plan", "MO01"),
+                        note = o.optString("note", ""),
+                        createdAt = o.optLong("created", 0L),
+                        expiresAt = o.optLong("exp", 0L),
+                        status = st,
+                        deletedAt = o.optLong("deletedAt", 0L)
+                    )
+                }
+
+                val localList = readLocalAdminLicenses()
+                val merged = mutableListOf<GeneratedLicense>()
+                val seen = HashSet<String>()
+
+                for ((k, item) in cloudMap) {
+                    merged.add(item)
+                    seen.add(k)
+                }
+                for (loc in localList) {
+                    val k = loc.key.uppercase(Locale.ROOT)
+                    if (seen.add(k)) {
+                        merged.add(loc)
+                        pushLicenseActionToCloudAsync(JSONObject().apply {
+                            put("action", "create")
+                            put("key", loc.key)
+                            put("email", loc.targetEmail)
+                            put("plan", loc.planCode)
+                            put("note", loc.note)
+                            put("created", loc.createdAt)
+                            put("exp", loc.expiresAt)
+                        })
+                    }
+                }
+
+                merged.sortByDescending { it.createdAt }
+                saveAdminGeneratedLicenses(merged)
+            } catch (_: Exception) {}
+        }.start()
     }
 
     // =========================================================
@@ -212,62 +377,59 @@ class LicenseManager(private val context: Context) {
         Thread {
             try {
                 val sep = if (targetUrl.contains("?")) "&" else "?"
-                val conn = URL("$targetUrl${sep}t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection
-                conn.connectTimeout = 6000
-                conn.readTimeout = 6000
-                conn.setRequestProperty("Cache-Control", "no-cache")
-                if (conn.responseCode == 200) {
-                    val body = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
-                    val json = JSONObject(body)
-                    val editor = globalPrefs().edit()
-                    var changed = false
+                val body = httpGetFollowRedirects("$targetUrl${sep}t=${System.currentTimeMillis()}") ?: return@Thread
+                val json = JSONObject(body)
+                val editor = globalPrefs().edit()
+                var changed = false
 
-                    val remoteName = json.optString("appName", "").trim()
-                    if (remoteName.isNotEmpty() && remoteName != getAppName()) {
-                        editor.putString("global_app_name", remoteName)
-                        changed = true
-                    }
+                val remoteName = json.optString("appName", "").trim()
+                if (remoteName.isNotEmpty() && remoteName != getAppName()) {
+                    editor.putString("global_app_name", remoteName)
+                    changed = true
+                }
 
-                    // Dinamik yönetici e-posta listesi (tekil adminEmail veya çoğul adminEmails)
-                    val adminsArr = json.optJSONArray("adminEmails")
-                    val parsedAdmins = JSONArray()
-                    if (adminsArr != null) {
-                        for (i in 0 until adminsArr.length()) {
-                            val m = adminsArr.optString(i, "").trim().lowercase(Locale.ROOT)
-                            if (m.contains("@")) parsedAdmins.put(m)
-                        }
-                    } else {
-                        val singleAdmin = json.optString("adminEmail", "").trim().lowercase(Locale.ROOT)
-                        if (singleAdmin.contains("@")) parsedAdmins.put(singleAdmin)
+                val adminsArr = json.optJSONArray("adminEmails")
+                val parsedAdmins = JSONArray()
+                if (adminsArr != null) {
+                    for (i in 0 until adminsArr.length()) {
+                        val m = adminsArr.optString(i, "").trim().lowercase(Locale.ROOT)
+                        if (m.contains("@")) parsedAdmins.put(m)
                     }
-                    if (parsedAdmins.length() > 0) {
-                        editor.putString("cached_admin_emails_json", parsedAdmins.toString())
-                        changed = true
-                    }
+                } else {
+                    val singleAdmin = json.optString("adminEmail", "").trim().lowercase(Locale.ROOT)
+                    if (singleAdmin.contains("@")) parsedAdmins.put(singleAdmin)
+                }
+                if (parsedAdmins.length() > 0) {
+                    editor.putString("cached_admin_emails_json", parsedAdmins.toString())
+                    changed = true
+                }
 
-                    // Bulut lisans veritabanı adresi (Aşama 4 için hazır)
-                    val apiUrl = json.optString("licenseApiUrl", "").trim()
-                    if (apiUrl.isNotEmpty()) {
-                        editor.putString("cloud_license_api_url", apiUrl)
-                    }
+                val apiUrl = json.optString("licenseApiUrl", "").trim()
+                if (apiUrl.isNotEmpty()) {
+                    editor.putString("cloud_license_api_url", apiUrl)
+                }
 
-                    editor.apply()
+                editor.apply()
 
-                    // Bulut kara liste senkronizasyonu
-                    val blockedArr = json.optJSONArray("blockedKeys")
-                    if (blockedArr != null) {
-                        val set = getStringSetFromJson(globalPrefs(), "blocked_license_keys")
-                        for (i in 0 until blockedArr.length()) {
-                            val bk = blockedArr.optString(i, "").trim().uppercase(Locale.ROOT)
-                            if (bk.isNotEmpty()) set.add(bk)
-                        }
-                        saveStringSetToJson(globalPrefs(), "blocked_license_keys", set)
-                        changed = true
+                val blockedArr = json.optJSONArray("blockedKeys")
+                if (blockedArr != null) {
+                    val set = getStringSetFromJson(globalPrefs(), "blocked_license_keys")
+                    for (i in 0 until blockedArr.length()) {
+                        val bk = blockedArr.optString(i, "").trim().uppercase(Locale.ROOT)
+                        if (bk.isNotEmpty()) set.add(bk)
                     }
+                    saveStringSetToJson(globalPrefs(), "blocked_license_keys", set)
+                    changed = true
+                }
 
-                    if (changed) {
-                        onUpdated(getAppName())
-                    }
+                if (isAdmin(getLoggedInEmail())) {
+                    syncAdminListFromCloudAsync(force = true)
+                } else {
+                    lastActiveKeyCloudCheckMs = 0L
+                }
+
+                if (changed) {
+                    onUpdated(getAppName())
                 }
             } catch (_: Exception) {}
         }.start()
@@ -286,20 +448,14 @@ class LicenseManager(private val context: Context) {
         val activeAdmin = getLoggedInEmail() ?: ADMIN_EMAIL
         Thread {
             try {
-                val conn = URL(urlStr).openConnection() as HttpURLConnection
-                conn.requestMethod = "POST"
-                conn.doOutput = true
-                conn.connectTimeout = 8000
-                conn.readTimeout = 8000
-                conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                 val payload = JSONObject().apply {
                     put("appName", newName)
                     put("adminEmail", activeAdmin)
                     put("sig", hmacHex("$activeAdmin|$newName", "APPNAME"))
                 }
-                OutputStreamWriter(conn.outputStream).use { it.write(payload.toString()) }
-                val ok = conn.responseCode in 200..302
-                onDone(ok, if (ok) "Uygulama adı buluta yayınlandı! Tüm cihazlarda güncellenecek." else "Bulut güncellemesi başarısız (Kod: ${conn.responseCode})")
+                val res = httpPostJsonFollowRedirects(urlStr, payload)
+                val ok = res != null
+                onDone(ok, if (ok) "Uygulama adı buluta yayınlandı! Tüm cihazlarda güncellenecek." else "Bulut güncellemesi başarısız.")
             } catch (_: Exception) {
                 onDone(false, "Bulut bağlantısı kurulamadı; sadece bu cihazda güncellendi.")
             }
@@ -307,7 +463,7 @@ class LicenseManager(private val context: Context) {
     }
 
     // =========================================================
-    // LİSANS & DENEME KONTROLÜ (ANLIK İPTAL/SİLME + GERİ SAYIM)
+    // LİSANS & DENEME KONTROLÜ (ANLIK İPTAL/SİLME + BULUT SENKRON + GERİ SAYIM)
     // =========================================================
     private fun ensureTrialStarted(email: String) {
         if (isAdmin(email)) return
@@ -346,8 +502,10 @@ class LicenseManager(private val context: Context) {
                 if (savedSig == expectedSig && validPlan != null) {
                     val now = System.currentTimeMillis()
                     if (savedExp == 0L) {
+                        verifyActiveLicenseWithCloudAsync(clean, savedKey)
                         return AccessStatus(true, false, true, 0L, "Sınırsız Lisans", devId, 0L, true)
                     } else if (now < savedExp) {
+                        verifyActiveLicenseWithCloudAsync(clean, savedKey)
                         val rem = savedExp - now
                         val label = when (validPlan) {
                             "YR01" -> "Senelik Lisans"
@@ -414,9 +572,20 @@ class LicenseManager(private val context: Context) {
         }
 
         val item = GeneratedLicense(key, cleanMail, planCode, note.trim(), now, exp, "UNUSED", 0L)
-        val list = getAdminGeneratedLicenses().toMutableList()
+        val list = readLocalAdminLicenses().toMutableList()
         list.add(0, item)
         saveAdminGeneratedLicenses(list)
+
+        pushLicenseActionToCloudAsync(JSONObject().apply {
+            put("action", "create")
+            put("key", item.key)
+            put("email", item.targetEmail)
+            put("plan", item.planCode)
+            put("note", item.note)
+            put("created", item.createdAt)
+            put("exp", item.expiresAt)
+        })
+
         return item
     }
 
@@ -448,7 +617,7 @@ class LicenseManager(private val context: Context) {
         val planCode = verifyKeyForEmail(key, cleanMail)
             ?: return Pair(false, "Geçersiz anahtar veya bu Gmail ($cleanMail) ile uyuşmuyor.")
 
-        val adminList = getAdminGeneratedLicenses().toMutableList()
+        val adminList = readLocalAdminLicenses().toMutableList()
         val found = adminList.firstOrNull { it.key.equals(key, ignoreCase = true) }
         val now = System.currentTimeMillis()
         if (found != null && found.expiresAt > 0L && now >= found.expiresAt) {
@@ -477,6 +646,21 @@ class LicenseManager(private val context: Context) {
             saveAdminGeneratedLicenses(adminList)
         }
 
+        // Google Sheets bulut veritabanında doğrula ve işaretle (başka cihazda kullanılmış/iptal edilmişse anında geri düşür)
+        pushLicenseActionToCloudAsync(JSONObject().apply {
+            put("action", "activate")
+            put("key", key)
+            put("email", cleanMail)
+            put("plan", planCode)
+            put("exp", exp)
+            put("deviceId", devId)
+        }) { res ->
+            if (res != null && !res.optBoolean("allowed", true)) {
+                addBlockedKey(key)
+                clearUserActiveLicense(cleanMail, key)
+            }
+        }
+
         val label = when (planCode) {
             "UNL1" -> "Sınırsız"
             "YR01" -> "Senelik (365 Gün)"
@@ -485,7 +669,7 @@ class LicenseManager(private val context: Context) {
         return Pair(true, "$label lisans başarıyla etkinleştirildi!")
     }
 
-    fun getAdminGeneratedLicenses(): List<GeneratedLicense> {
+    private fun readLocalAdminLicenses(): List<GeneratedLicense> {
         val jsonStr = globalPrefs().getString("admin_licenses_json", null) ?: return emptyList()
         val result = mutableListOf<GeneratedLicense>()
         try {
@@ -509,6 +693,11 @@ class LicenseManager(private val context: Context) {
         return result
     }
 
+    fun getAdminGeneratedLicenses(): List<GeneratedLicense> {
+        syncAdminListFromCloudAsync(force = false)
+        return readLocalAdminLicenses()
+    }
+
     private fun saveAdminGeneratedLicenses(list: List<GeneratedLicense>) {
         val arr = JSONArray()
         for (it in list) {
@@ -528,7 +717,7 @@ class LicenseManager(private val context: Context) {
 
     fun revokeLicense(key: String): Boolean {
         if (!requireAdmin()) return false
-        val list = getAdminGeneratedLicenses().toMutableList()
+        val list = readLocalAdminLicenses().toMutableList()
         val target = list.firstOrNull { it.key.equals(key, ignoreCase = true) }
         if (target != null) {
             target.status = "REVOKED"
@@ -536,20 +725,31 @@ class LicenseManager(private val context: Context) {
             clearUserActiveLicense(target.targetEmail, target.key)
         }
         addBlockedKey(key)
+        pushLicenseActionToCloudAsync(JSONObject().apply {
+            put("action", "revoke")
+            put("key", key.trim().uppercase(Locale.ROOT))
+            put("email", target?.targetEmail ?: "")
+        })
         return true
     }
 
     fun deleteLicense(key: String): Boolean {
         if (!requireAdmin()) return false
-        val list = getAdminGeneratedLicenses().toMutableList()
+        val list = readLocalAdminLicenses().toMutableList()
         val target = list.firstOrNull { it.key.equals(key, ignoreCase = true) }
+        val now = System.currentTimeMillis()
         if (target != null) {
             target.status = "DELETED"
-            target.deletedAt = System.currentTimeMillis()
+            target.deletedAt = now
             saveAdminGeneratedLicenses(list)
             clearUserActiveLicense(target.targetEmail, target.key)
         }
         addBlockedKey(key)
+        pushLicenseActionToCloudAsync(JSONObject().apply {
+            put("action", "delete")
+            put("key", key.trim().uppercase(Locale.ROOT))
+            put("email", target?.targetEmail ?: "")
+        })
         return true
     }
 
