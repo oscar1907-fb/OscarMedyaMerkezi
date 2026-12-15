@@ -27,6 +27,7 @@
             <TextView android:id="@+id/txtHomeClock" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="16:35" android:textSize="18sp" android:textStyle="bold" android:textColor="#FFFFFF" android:layout_marginRight="10dp" />
             <TextView android:id="@+id/txtHomeTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="MEDIA CAR" android:textSize="13sp" android:textStyle="bold" android:singleLine="true" android:ellipsize="end" />
             <TextView android:id="@+id/txtHomeLicenseBadge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="24s Deneme" android:textSize="11sp" android:textStyle="bold" android:paddingLeft="8dp" android:paddingRight="8dp" android:paddingTop="4dp" android:paddingBottom="4dp" android:layout_marginRight="6dp" />
+            <Button android:id="@+id/btnNotificationsHome" android:layout_width="38dp" android:layout_height="34dp" android:text="🔔" android:textSize="13sp" android:padding="0dp" android:layout_marginRight="6dp" />
             <Button android:id="@+id/btnOrientHome" android:layout_width="wrap_content" android:layout_height="34dp" android:text="🔄 Oto" android:textSize="11sp" android:textAllCaps="false" android:paddingLeft="10dp" android:paddingRight="10dp" android:layout_marginRight="6dp" />
             <Button android:id="@+id/btnThemeHome" android:layout_width="wrap_content" android:layout_height="34dp" android:text="🎨 Tema" android:textSize="11sp" android:textAllCaps="false" android:paddingLeft="10dp" android:paddingRight="10dp" android:layout_marginRight="6dp" />
             <Button android:id="@+id/btnToggleEditOrder" android:layout_width="wrap_content" android:layout_height="34dp" android:text="⇄ Sırala" android:textSize="11sp" android:textAllCaps="false" android:paddingLeft="10dp" android:paddingRight="10dp" />
@@ -434,7 +435,11 @@
                                 <Button android:id="@+id/btnSaveFilmM3u" android:layout_width="wrap_content" android:layout_height="40dp" android:text="Kaydet" android:textSize="11sp" android:textAllCaps="false" android:textColor="#FFFFFF" android:paddingLeft="12dp" android:paddingRight="12dp" android:layout_marginLeft="6dp" />
                             </LinearLayout>
 
-                            <Button android:id="@+id/btnGoogleSignIn" android:layout_width="match_parent" android:layout_height="42dp" android:text="👤 Gmail ile YouTube &amp; Chrome Oturumunu Yenile" android:textAllCaps="false" android:textColor="#FFFFFF" android:layout_marginBottom="12dp" />
+                            <Button android:id="@+id/btnGoogleSignIn" android:layout_width="match_parent" android:layout_height="42dp" android:text="👤 Gmail ile YouTube &amp; Chrome Oturumunu Yenile" android:textAllCaps="false" android:textColor="#FFFFFF" android:layout_marginBottom="14dp" />
+
+                            <!-- UYGULAMA GİZLE / GÖSTER YÖNETİMİ -->
+                            <TextView android:id="@+id/txtAppVisibilityLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="📱 Menüde Görünecek Uygulamalar (Gizle / Göster):" android:textStyle="bold" android:layout_marginBottom="6dp" />
+                            <LinearLayout android:id="@+id/appVisibilityContainer" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginBottom="14dp" />
 
                             <LinearLayout android:id="@+id/adminKokpitConfigBox" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginBottom="12dp" android:visibility="gone">
                                 <TextView android:id="@+id/txtAppNameLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="🛡 Genel Uygulama Adı (Tüm Telefonlarda Değişir):" android:textStyle="bold" android:layout_marginBottom="6dp" />
@@ -446,7 +451,7 @@
                                     <EditText android:id="@+id/editRemoteSyncUrl" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:hint="Merkezi Bulut URL (GitHub JSON veya Apps Script)" android:textSize="11sp" android:inputType="textUri" android:padding="9dp" android:singleLine="true" />
                                     <Button android:id="@+id/btnSaveRemoteSyncUrl" android:layout_width="wrap_content" android:layout_height="40dp" android:text="URL Kaydet" android:textSize="11sp" android:textAllCaps="false" android:paddingLeft="10dp" android:paddingRight="10dp" android:layout_marginLeft="6dp" />
                                 </LinearLayout>
-                                <TextView android:id="@+id/txtKokpitLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="🛡 Özel Kokpit Web Linki (Yöneticiye Özel):" android:textStyle="bold" android:layout_marginBottom="6dp" />
+                                <TextView android:id="@+id/txtKokpitLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="🛡 Özel Kokpit / Kadran Web Linki:" android:textStyle="bold" android:layout_marginBottom="6dp" />
                                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
                                     <EditText android:id="@+id/editKokpitUrl" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="1" android:hint="https://veloce-auto.ai.studio" android:inputType="textUri" android:padding="10dp" />
                                     <Button android:id="@+id/btnSaveKokpit" android:layout_width="wrap_content" android:layout_height="42dp" android:text="Kaydet" android:textColor="#FFFFFF" android:layout_marginLeft="8dp" />
