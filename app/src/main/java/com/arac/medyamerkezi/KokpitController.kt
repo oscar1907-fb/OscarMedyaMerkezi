@@ -8,15 +8,22 @@ import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.ContentUris
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Outline
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.MediaStore
+import android.provider.Settings
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
@@ -30,6 +37,8 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
+import android.view.inputmethod.InputMethodManager
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
 import android.webkit.WebChromeClient
@@ -123,15 +132,16 @@ class KokpitController(private val context: Context, private val rootView: View)
     private val panelWeb = rootView.findViewById(R.id.panelWeb) as LinearLayout
     private val panelSettings = rootView.findViewById(R.id.panelSettings) as LinearLayout
 
-    // Pro TV Bileşenleri
+    // Yeni Bölünmüş Pro TV Bileşenleri
     private val tvPlayerColumn = rootView.findViewById(R.id.tvPlayerColumn) as LinearLayout
     private val tvTopBar = rootView.findViewById(R.id.tvTopBar) as LinearLayout
     private val txtNowPlaying = rootView.findViewById(R.id.txtNowPlaying) as TextView
+    private val txtTvBrandTitle = rootView.findViewById(R.id.txtTvBrandTitle) as TextView
+    private val txtTvClock = rootView.findViewById(R.id.txtTvClock) as TextView
     private val btnFavCurrent = rootView.findViewById(R.id.btnFavCurrent) as Button
-    private val btnQualityMode = rootView.findViewById(R.id.btnQualityMode) as Button
-    private val btnResizeMode = rootView.findViewById(R.id.btnResizeMode) as Button
     private val btnToggleChannelList = rootView.findViewById(R.id.btnToggleChannelList) as Button
     private val btnQuickAddIptv = rootView.findViewById(R.id.btnQuickAddIptv) as Button
+    private val tvPreviewFrame = rootView.findViewById(R.id.tvPreviewFrame) as FrameLayout
     private val playerView = rootView.findViewById(R.id.playerView) as PlayerView
     private val tvZappingOverlay = rootView.findViewById(R.id.tvZappingOverlay) as LinearLayout
     private val txtZappingChannel = rootView.findViewById(R.id.txtZappingChannel) as TextView
@@ -148,15 +158,19 @@ class KokpitController(private val context: Context, private val rootView: View)
     private val btnHudFav = rootView.findViewById(R.id.btnHudFav) as Button
     private val btnHudNext = rootView.findViewById(R.id.btnHudNext) as Button
     private val playerBottomBar = rootView.findViewById(R.id.playerBottomBar) as LinearLayout
-    private val btnPrevChannel = rootView.findViewById(R.id.btnPrevChannel) as Button
     private val btnPlayPauseTv = rootView.findViewById(R.id.btnPlayPauseTv) as Button
-    private val btnNextChannel = rootView.findViewById(R.id.btnNextChannel) as Button
     private val btnTvMute = rootView.findViewById(R.id.btnTvMute) as Button
     private val btnTvVolDown = rootView.findViewById(R.id.btnTvVolDown) as Button
     private val seekTvVolume = rootView.findViewById(R.id.seekTvVolume) as SeekBar
     private val btnTvVolUp = rootView.findViewById(R.id.btnTvVolUp) as Button
     private val txtTvVolPercent = rootView.findViewById(R.id.txtTvVolPercent) as TextView
+    private val tvManosBottomBar = rootView.findViewById(R.id.tvManosBottomBar) as LinearLayout
+    private val btnPrevChannel = rootView.findViewById(R.id.btnPrevChannel) as Button
+    private val btnNextChannel = rootView.findViewById(R.id.btnNextChannel) as Button
+    private val btnTvQuickSearch = rootView.findViewById(R.id.btnTvQuickSearch) as Button
     private val btnFullscreen = rootView.findViewById(R.id.btnFullscreen) as Button
+    private val btnResizeMode = rootView.findViewById(R.id.btnResizeMode) as Button
+    private val btnQualityMode = rootView.findViewById(R.id.btnQualityMode) as Button
     private val channelListPanel = rootView.findViewById(R.id.channelListPanel) as LinearLayout
     private val editChannelSearch = rootView.findViewById(R.id.editChannelSearch) as EditText
     private val btnSearchKb = rootView.findViewById(R.id.btnSearchKb) as Button
@@ -234,9 +248,13 @@ class KokpitController(private val context: Context, private val rootView: View)
     private val txtWebVolPercent = rootView.findViewById(R.id.txtWebVolPercent) as TextView
     private val fullscreenWebContainer = rootView.findViewById(R.id.fullscreenWebContainer) as FrameLayout
 
-    // Ayarlar
+    // Sol Menülü Ayarlar
+    private val settingsLeftMenu = rootView.findViewById(R.id.settingsLeftMenu) as LinearLayout
+    private val txtSettingsMenuHeader = rootView.findViewById(R.id.txtSettingsMenuHeader) as TextView
+    private val settingsMenuDivider = rootView.findViewById(R.id.settingsMenuDivider) as View
     private val tabM3u = rootView.findViewById(R.id.tabM3u) as Button
     private val tabXtream = rootView.findViewById(R.id.tabXtream) as Button
+    private val tabPlayer = rootView.findViewById(R.id.tabPlayer) as Button
     private val tabThemes = rootView.findViewById(R.id.tabThemes) as Button
     private val tabLicense = rootView.findViewById(R.id.tabLicense) as Button
     private val tabGeneral = rootView.findViewById(R.id.tabGeneral) as Button
@@ -252,6 +270,34 @@ class KokpitController(private val context: Context, private val rootView: View)
     private val editXtreamUser = rootView.findViewById(R.id.editXtreamUser) as EditText
     private val editXtreamPass = rootView.findViewById(R.id.editXtreamPass) as EditText
     private val btnAddXtream = rootView.findViewById(R.id.btnAddXtream) as Button
+
+    // Yeni Sekme: TV & Sistem Tercihleri + Sağlık Kontrolü
+    private val secPlayerSystem = rootView.findViewById(R.id.secPlayerSystem) as ScrollView
+    private val cardTvPrefs = rootView.findViewById(R.id.cardTvPrefs) as LinearLayout
+    private val txtTvPrefsTitle = rootView.findViewById(R.id.txtTvPrefsTitle) as TextView
+    private val txtTvStartModeLabel = rootView.findViewById(R.id.txtTvStartModeLabel) as TextView
+    private val btnTvStartPreview = rootView.findViewById(R.id.btnTvStartPreview) as Button
+    private val btnTvStartFull = rootView.findViewById(R.id.btnTvStartFull) as Button
+    private val btnTvAutoResumeToggle = rootView.findViewById(R.id.btnTvAutoResumeToggle) as Button
+    private val btnKeepScreenOnToggle = rootView.findViewById(R.id.btnKeepScreenOnToggle) as Button
+    private val txtDefQualLabel = rootView.findViewById(R.id.txtDefQualLabel) as TextView
+    private val btnDefQualAuto = rootView.findViewById(R.id.btnDefQualAuto) as Button
+    private val btnDefQual1080 = rootView.findViewById(R.id.btnDefQual1080) as Button
+    private val btnDefQual720 = rootView.findViewById(R.id.btnDefQual720) as Button
+    private val btnDefQual480 = rootView.findViewById(R.id.btnDefQual480) as Button
+    private val cardSystemHealth = rootView.findViewById(R.id.cardSystemHealth) as LinearLayout
+    private val txtHealthTitle = rootView.findViewById(R.id.txtHealthTitle) as TextView
+    private val btnRefreshHealth = rootView.findViewById(R.id.btnRefreshHealth) as Button
+    private val txtHealthNotif = rootView.findViewById(R.id.txtHealthNotif) as TextView
+    private val btnFixHealthNotif = rootView.findViewById(R.id.btnFixHealthNotif) as Button
+    private val txtHealthBattery = rootView.findViewById(R.id.txtHealthBattery) as TextView
+    private val btnFixHealthBattery = rootView.findViewById(R.id.btnFixHealthBattery) as Button
+    private val txtHealthKurulum = rootView.findViewById(R.id.txtHealthKurulum) as TextView
+    private val btnFixHealthKurulum = rootView.findViewById(R.id.btnFixHealthKurulum) as Button
+    private val cardMaintenance = rootView.findViewById(R.id.cardMaintenance) as LinearLayout
+    private val txtMaintenanceTitle = rootView.findViewById(R.id.txtMaintenanceTitle) as TextView
+    private val btnClearCacheOnly = rootView.findViewById(R.id.btnClearCacheOnly) as Button
+
     private val secThemes = rootView.findViewById(R.id.secThemes) as ScrollView
     private val themeButtonsContainer = rootView.findViewById(R.id.themeButtonsContainer) as LinearLayout
 
@@ -428,6 +474,9 @@ class KokpitController(private val context: Context, private val rootView: View)
     private var currentPlaylistIndex = 0
     private var selectedCategory = "ALL"
     private var selectedMaxQuality = 0
+    private var tvStartFullscreen = false
+    private var tvAutoResumeLast = true
+    private var keepScreenOnPref = true
     private var liveResolutionText = ""
     private var triedHls = false
     private var triedFallbackUa = false
@@ -463,6 +512,7 @@ class KokpitController(private val context: Context, private val rootView: View)
             val timeStr = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
             txtClock.text = timeStr
             txtHomeClock.text = timeStr
+            txtTvClock.text = timeStr
             updateLicenseIndicators()
             mainHandler.postDelayed(this, 1000)
         }
@@ -479,6 +529,48 @@ class KokpitController(private val context: Context, private val rootView: View)
         return context.getSharedPreferences("AracMedya_Profil_$safeKey", Context.MODE_PRIVATE)
     }
 
+    private fun dp(v: Int): Int = (v * context.resources.displayMetrics.density).toInt()
+
+    private fun setWorkspaceSidebarVisible(visible: Boolean) {
+        val v = if (visible) View.VISIBLE else View.GONE
+        sidebarContainer.visibility = v
+        sidebarDivider.visibility = v
+    }
+
+    private fun applyPreviewRounding(rounded: Boolean) {
+        if (rounded) {
+            val radiusPx = 14f * context.resources.displayMetrics.density
+            tvPreviewFrame.outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, radiusPx)
+                }
+            }
+            tvPreviewFrame.clipToOutline = true
+        } else {
+            tvPreviewFrame.clipToOutline = false
+        }
+    }
+
+    private fun makeManosControlDrawable(stripeColor: Int, pack: ThemeEngine.ThemePack): Drawable {
+        val r = 12f * context.resources.displayMetrics.density
+        val bg = GradientDrawable().apply {
+            setColor(pack.cardBg)
+            cornerRadius = r
+            setStroke(dp(1), pack.cardBorder)
+        }
+        val stripe = GradientDrawable().apply {
+            setColor(stripeColor)
+            cornerRadius = 4f * context.resources.displayMetrics.density
+        }
+        val layer = LayerDrawable(arrayOf(bg, stripe))
+        layer.setLayerWidth(1, dp(4))
+        layer.setLayerGravity(1, Gravity.START or Gravity.FILL_VERTICAL)
+        layer.setLayerInsetStart(1, dp(5))
+        layer.setLayerInsetTop(1, dp(7))
+        layer.setLayerInsetBottom(1, dp(7))
+        return layer
+    }
+
     fun setup() {
         carKeyboard = CarKeyboardView(context)
         keyboardContainer.removeAllViews()
@@ -488,6 +580,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         filmPlayerView.useController = true
         allRadios.clear()
         allRadios.addAll(RadioCatalog.defaultStations())
+        applyPreviewRounding(true)
 
         setupCarMediaSession()
         setupTvGestures()
@@ -559,7 +652,9 @@ class KokpitController(private val context: Context, private val rootView: View)
             btnNotificationsHome.text = "🔔"
             styleCardBtn(btnNotificationsHome, pack)
         }
-    }// =========================================================
+    }
+
+    // =========================================================
     // DİREKSİYON MEDYA TUŞLARI (MEDIA SESSION + DONANIM TUŞLARI)
     // =========================================================
     private fun setupCarMediaSession() {
@@ -684,6 +779,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         val appName = licenseManager.getAppName()
         val mail = licenseManager.getLoggedInEmail() ?: ""
         txtHomeTitle.text = if (mail.isNotEmpty()) "$appName • $mail" else appName
+        txtTvBrandTitle.text = "${appName.uppercase(Locale.getDefault())}  TV"
         if (panelAuthGate.visibility == View.VISIBLE && gateLoginSection.visibility == View.VISIBLE) {
             txtGateTitle.text = "🚗 $appName — Google Doğrulama"
         }
@@ -837,9 +933,7 @@ class KokpitController(private val context: Context, private val rootView: View)
                 else -> licenseManager.formatCountdown(status.remainingTrialMs)
             }
         }
-    }
-
-    // =========================================================
+    }// =========================================================
     // WEBVIEW, GPS KADRAN İZNİ, TAM EKRAN & BENİ HATIRLA
     // =========================================================
     private fun ensureLocationPermissionForKokpit() {
@@ -1166,22 +1260,28 @@ class KokpitController(private val context: Context, private val rootView: View)
         btnToggleChannelList.setOnClickListener {
             isChannelListVisible = !isChannelListVisible
             channelListPanel.visibility = if (isChannelListVisible) View.VISIBLE else View.GONE
-            val pad = (8 * context.resources.displayMetrics.density).toInt()
-            val lp = tvPlayerColumn.layoutParams as LinearLayout.LayoutParams
-            lp.rightMargin = if (isChannelListVisible) pad else 0
-            tvPlayerColumn.layoutParams = lp
-            btnToggleChannelList.text = if (isChannelListVisible) "☰ Liste" else "☰ Aç"
+            btnToggleChannelList.text = if (isChannelListVisible) "☰" else "▸"
+        }
+        btnTvQuickSearch.setOnClickListener {
+            if (!isChannelListVisible) {
+                isChannelListVisible = true
+                channelListPanel.visibility = View.VISIBLE
+                btnToggleChannelList.text = "☰"
+            }
+            editChannelSearch.requestFocus()
+            if (!isPhoneDevice) {
+                carKeyboard.showForEditText(editChannelSearch)
+            } else {
+                val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                imm?.showSoftInput(editChannelSearch, InputMethodManager.SHOW_IMPLICIT)
+            }
         }
         btnSearchKb.setOnClickListener { carKeyboard.showForEditText(editChannelSearch) }
         btnCategoryFilter.setOnClickListener { showCategoryPicker() }
         btnQualityMode.setOnClickListener { cycleQualityMode() }
         btnResizeMode.setOnClickListener {
             resizeModeState = (resizeModeState + 1) % 3
-            when (resizeModeState) {
-                0 -> { playerView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT; btnResizeMode.text = "📐 Sığdır" }
-                1 -> { playerView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FILL; btnResizeMode.text = "📐 Doldur" }
-                else -> { playerView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM; btnResizeMode.text = "📐 Yakın" }
-            }
+            applyResizeModeUi()
         }
         btnFullscreen.setOnClickListener { toggleTvFullscreen(true) }
         btnExitFullscreen.setOnClickListener { toggleTvFullscreen(false) }
@@ -1280,11 +1380,51 @@ class KokpitController(private val context: Context, private val rootView: View)
         btnWebKb.setOnClickListener { carKeyboard.showForEditText(editWebUrl) { navigateWebInput() } }
         btnWebGo.setOnClickListener { navigateWebInput() }
 
+        // Sol Ayarlar Sekmeleri
         tabM3u.setOnClickListener { showSettingsTab(0) }
         tabXtream.setOnClickListener { showSettingsTab(1) }
-        tabThemes.setOnClickListener { showSettingsTab(2) }
-        tabLicense.setOnClickListener { showSettingsTab(3) }
-        tabGeneral.setOnClickListener { showSettingsTab(4) }
+        tabPlayer.setOnClickListener { showSettingsTab(2) }
+        tabThemes.setOnClickListener { showSettingsTab(3) }
+        tabLicense.setOnClickListener { showSettingsTab(4) }
+        tabGeneral.setOnClickListener { showSettingsTab(5) }
+
+        // Yeni Sekme: TV & Sistem Dinleyicileri
+        btnTvStartPreview.setOnClickListener {
+            tvStartFullscreen = false
+            getProfilePrefs().edit().putBoolean("tv_start_fullscreen", false).apply()
+            refreshPlayerPrefsUi()
+            Toast.makeText(context, "Canlı TV artık önizleme + liste düzeniyle açılacak.", Toast.LENGTH_SHORT).show()
+        }
+        btnTvStartFull.setOnClickListener {
+            tvStartFullscreen = true
+            getProfilePrefs().edit().putBoolean("tv_start_fullscreen", true).apply()
+            refreshPlayerPrefsUi()
+            Toast.makeText(context, "Canlı TV artık doğrudan tam ekran açılacak.", Toast.LENGTH_SHORT).show()
+        }
+        btnTvAutoResumeToggle.setOnClickListener {
+            tvAutoResumeLast = !tvAutoResumeLast
+            getProfilePrefs().edit().putBoolean("tv_auto_resume_last", tvAutoResumeLast).apply()
+            refreshPlayerPrefsUi()
+        }
+        btnKeepScreenOnToggle.setOnClickListener {
+            keepScreenOnPref = !keepScreenOnPref
+            getProfilePrefs().edit().putBoolean("keep_screen_on", keepScreenOnPref).apply()
+            rootKokpitFrame.keepScreenOn = keepScreenOnPref
+            refreshPlayerPrefsUi()
+        }
+        btnDefQualAuto.setOnClickListener { setDefaultQuality(0) }
+        btnDefQual1080.setOnClickListener { setDefaultQuality(1080) }
+        btnDefQual720.setOnClickListener { setDefaultQuality(720) }
+        btnDefQual480.setOnClickListener { setDefaultQuality(480) }
+
+        btnRefreshHealth.setOnClickListener {
+            refreshSystemHealthUi()
+            Toast.makeText(context, "Sistem sağlığı yenilendi.", Toast.LENGTH_SHORT).show()
+        }
+        btnFixHealthNotif.setOnClickListener { openAppNotificationSettings() }
+        btnFixHealthBattery.setOnClickListener { openAppDetailsSettings() }
+        btnFixHealthKurulum.setOnClickListener { openKurulumBridgeApp() }
+        btnClearCacheOnly.setOnClickListener { clearSafeCaches() }
 
         btnAddM3u.setOnClickListener {
             val name = editM3uName.text.toString().trim()
@@ -1425,6 +1565,143 @@ class KokpitController(private val context: Context, private val rootView: View)
         }
     }
 
+    private fun setDefaultQuality(q: Int) {
+        selectedMaxQuality = q
+        getProfilePrefs().edit().putInt("tv_max_quality", selectedMaxQuality).apply()
+        updateQualityLabel()
+        refreshPlayerPrefsUi()
+        exoPlayer?.let { ProStreamEngine.applyQuality(it, selectedMaxQuality, forceLowestForFastStart = false) }
+        Toast.makeText(context, "Varsayılan Kalite: ${qualityLabelText()}", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun refreshPlayerPrefsUi() {
+        val pack = currentPack()
+        if (!tvStartFullscreen) {
+            btnTvStartPreview.background = ThemeEngine.accentButton3D(context, pack, 10f)
+            btnTvStartPreview.setTextColor(0xFFFFFFFF.toInt())
+            styleCardBtn(btnTvStartFull, pack)
+        } else {
+            styleCardBtn(btnTvStartPreview, pack)
+            btnTvStartFull.background = ThemeEngine.accentButton3D(context, pack, 10f)
+            btnTvStartFull.setTextColor(0xFFFFFFFF.toInt())
+        }
+
+        if (tvAutoResumeLast) {
+            btnTvAutoResumeToggle.text = "✓ Son Kanalı Otomatik Aç"
+            btnTvAutoResumeToggle.background = ThemeEngine.accentButton3D(context, pack, 10f)
+            btnTvAutoResumeToggle.setTextColor(0xFFFFFFFF.toInt())
+        } else {
+            btnTvAutoResumeToggle.text = "✕ Son Kanalı Otomatik Açma"
+            styleCardBtn(btnTvAutoResumeToggle, pack)
+        }
+
+        if (keepScreenOnPref) {
+            btnKeepScreenOnToggle.text = "✓ Sürüşte Ekranı Uyanık Tut"
+            btnKeepScreenOnToggle.background = ThemeEngine.accentButton3D(context, pack, 10f)
+            btnKeepScreenOnToggle.setTextColor(0xFFFFFFFF.toInt())
+        } else {
+            btnKeepScreenOnToggle.text = "✕ Ekran Zaman Aşımı (Sistem)"
+            styleCardBtn(btnKeepScreenOnToggle, pack)
+        }
+
+        val qBtns = listOf(
+            btnDefQualAuto to 0,
+            btnDefQual1080 to 1080,
+            btnDefQual720 to 720,
+            btnDefQual480 to 480
+        )
+        for ((b, q) in qBtns) {
+            if (selectedMaxQuality == q) {
+                b.background = ThemeEngine.accentButton3D(context, pack, 10f)
+                b.setTextColor(0xFFFFFFFF.toInt())
+            } else {
+                styleCardBtn(b, pack)
+            }
+        }
+    }
+
+    private fun refreshSystemHealthUi() {
+        val notifOk = BackgroundSyncWorker.canPostNotifications(context)
+        txtHealthNotif.text = if (notifOk) "✅ Bildirim İzni: Açık (Duyuru & Güncelleme aktif)" else "❌ Bildirim İzni: Kapalı (Bildirim gelmez)"
+        txtHealthNotif.setTextColor(if (notifOk) 0xFF10B981.toInt() else 0xFFEF4444.toInt())
+
+        val batteryFree = try {
+            val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+            pm.isIgnoringBatteryOptimizations(context.packageName)
+        } catch (_: Throwable) { false }
+        txtHealthBattery.text = if (batteryFree) "✅ Pil Ayarı: Kısıtlama Yok (Arka plan serbest)" else "⚠ Pil Ayarı: Optimize Ediliyor (Kısıtsız önerilir)"
+        txtHealthBattery.setTextColor(if (batteryFree) 0xFF10B981.toInt() else 0xFFF59E0B.toInt())
+
+        val hasKurulum = try {
+            context.packageManager.getPackageInfo("com.arac.medyamerkezi.kurulum", 0)
+            true
+        } catch (_: Throwable) { false }
+        txtHealthKurulum.text = if (hasKurulum) "✅ Kurulum Köprüsü: Kurulu (Android Auto korumalı)" else "⚠ Kurulum Köprüsü: Kurulu değil"
+        txtHealthKurulum.setTextColor(if (hasKurulum) 0xFF10B981.toInt() else 0xFFF59E0B.toInt())
+        btnFixHealthKurulum.isEnabled = hasKurulum
+        btnFixHealthKurulum.alpha = if (hasKurulum) 1f else 0.45f
+    }
+
+    private fun openAppNotificationSettings() {
+        try {
+            val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (_: Throwable) {
+            openAppDetailsSettings()
+        }
+    }
+
+    private fun openAppDetailsSettings() {
+        try {
+            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (_: Throwable) {
+            Toast.makeText(context, "Bu ayar telefonunuzdan açılabilir.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun openKurulumBridgeApp() {
+        try {
+            val launch = context.packageManager.getLaunchIntentForPackage("com.arac.medyamerkezi.kurulum")
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(launch)
+            } else {
+                Toast.makeText(context, "Araç Medya Kurulum uygulaması bulunamadı.", Toast.LENGTH_SHORT).show()
+            }
+        } catch (_: Throwable) {
+            Toast.makeText(context, "Kurulum uygulaması açılamadı.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun clearSafeCaches() {
+        try {
+            webView.clearCache(true)
+            Glide.get(context.applicationContext).clearMemory()
+        } catch (_: Throwable) {}
+        Thread {
+            try {
+                Glide.get(context.applicationContext).clearDiskCache()
+            } catch (_: Throwable) {}
+            try {
+                val cacheFiles = context.cacheDir.listFiles() ?: emptyArray()
+                for (f in cacheFiles) {
+                    if (f.name.endsWith(".m3u") || f.name.endsWith(".cache") || f.name == "updates") {
+                        f.deleteRecursively()
+                    }
+                }
+            } catch (_: Throwable) {}
+            mainHandler.post {
+                Toast.makeText(context, "✅ Önbellek temizlendi (oturumlarınız ve listeleriniz korundu).", Toast.LENGTH_LONG).show()
+            }
+        }.start()
+    }
+
     private fun navigateWebInput() {
         val q = editWebUrl.text.toString().trim()
         if (q.isNotEmpty()) {
@@ -1505,6 +1782,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         if (panelWorkspace.visibility != View.VISIBLE) animateSmoothEntry(panelWorkspace)
         syncVolumeUi()
         highlightSidebar(id)
+        setWorkspaceSidebarVisible(id != "settings" && id != "tv")
 
         when (id) {
             "tv" -> { txtWorkspaceTitle.text = "Canlı TV & IPTV"; showTvPanel() }
@@ -1527,7 +1805,9 @@ class KokpitController(private val context: Context, private val rootView: View)
                 openWeb(app.url, showBar = showAddr, appKey = credKey)
             }
         }
-    }// =========================================================
+    }
+
+    // =========================================================
     // DİNAMİK SOL MENÜ, UYGULAMA GİZLE/GÖSTER & TEMA UYGULAMA
     // =========================================================
     private fun visibleTiles(): List<AppTile> =
@@ -1633,6 +1913,23 @@ class KokpitController(private val context: Context, private val rootView: View)
         }
     }
 
+    private fun applyResizeModeUi() {
+        when (resizeModeState) {
+            0 -> {
+                playerView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                btnResizeMode.text = "Görüntü: Sığdır"
+            }
+            1 -> {
+                playerView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FILL
+                btnResizeMode.text = "Görüntü: Doldur"
+            }
+            else -> {
+                playerView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                btnResizeMode.text = "Görüntü: Yakın"
+            }
+        }
+    }
+
     private fun applyTheme() {
         val pack = currentPack()
         rootKokpitFrame.setBackgroundColor(pack.bgMain)
@@ -1661,23 +1958,38 @@ class KokpitController(private val context: Context, private val rootView: View)
         styleCardBtn(btnGlobalKeyboard, pack)
         rebuildSidebarButtons()
 
+        // Yeni Bölünmüş Canlı TV Tema & Renk Şeritli Alt Bar
+        channelListPanel.background = ThemeEngine.card3D(context, pack, 14f)
         txtNowPlaying.setTextColor(pack.textPrimary)
-        styleCardBtn(btnFavCurrent, pack); styleCardBtn(btnQualityMode, pack)
-        styleCardBtn(btnResizeMode, pack); styleCardBtn(btnToggleChannelList, pack)
+        txtTvBrandTitle.setTextColor(pack.textPrimary)
+        txtTvClock.setTextColor(pack.textPrimary)
+        styleCardBtn(btnFavCurrent, pack)
+        styleCardBtn(btnToggleChannelList, pack)
         btnQuickAddIptv.background = ThemeEngine.accentButton3D(context, pack, 10f)
-        playerBottomBar.background = ThemeEngine.card3D(context, pack, 12f)
-        styleCardBtn(btnPrevChannel, pack)
-        btnPlayPauseTv.background = ThemeEngine.accentButton3D(context, pack, 10f)
-        styleCardBtn(btnNextChannel, pack)
+        playerBottomBar.background = ThemeEngine.card3D(context, pack, 10f)
+        btnPlayPauseTv.background = ThemeEngine.accentButton3D(context, pack, 8f)
         styleCardBtn(btnTvMute, pack); styleCardBtn(btnTvVolDown, pack); styleCardBtn(btnTvVolUp, pack)
         txtTvVolPercent.setTextColor(pack.textPrimary)
-        btnFullscreen.background = ThemeEngine.accentButton3D(context, pack, 10f)
         styleInput(editChannelSearch, pack); styleCardBtn(btnSearchKb, pack)
         styleCardBtn(btnCategoryFilter, pack)
+
+        btnPrevChannel.background = makeManosControlDrawable(0xFFEF4444.toInt(), pack)
+        btnPrevChannel.setTextColor(pack.textPrimary)
+        btnNextChannel.background = makeManosControlDrawable(0xFF10B981.toInt(), pack)
+        btnNextChannel.setTextColor(pack.textPrimary)
+        btnTvQuickSearch.background = makeManosControlDrawable(0xFFF59E0B.toInt(), pack)
+        btnTvQuickSearch.setTextColor(pack.textPrimary)
+        btnFullscreen.background = makeManosControlDrawable(0xFF3B82F6.toInt(), pack)
+        btnFullscreen.setTextColor(pack.textPrimary)
+        btnResizeMode.background = makeManosControlDrawable(0xFFE2E8F0.toInt(), pack)
+        btnResizeMode.setTextColor(pack.textPrimary)
+        btnQualityMode.background = makeManosControlDrawable(0xFF14B8A6.toInt(), pack)
+        btnQualityMode.setTextColor(pack.textPrimary)
+
         for (hb in listOf(btnHudPrev, btnHudBackCh, btnHudFav, btnHudNext, btnHudMute, btnHudVolDown, btnHudVolUp)) {
             hb.background = ThemeEngine.card3D(context, pack, 8f); hb.setTextColor(pack.textPrimary)
         }
-        updateQualityLabel(); updateCurrentFavButton()
+        applyResizeModeUi(); updateQualityLabel(); updateCurrentFavButton()
 
         styleInput(editFilmSearch, pack); styleCardBtn(btnFilmSearchKb, pack)
         styleCardBtn(btnFilmCategory, pack)
@@ -1714,6 +2026,26 @@ class KokpitController(private val context: Context, private val rootView: View)
         styleCardBtn(btnWebBack, pack); styleCardBtn(btnWebReload, pack)
         styleInput(editWebUrl, pack); styleCardBtn(btnWebKb, pack)
         btnWebGo.background = ThemeEngine.accentButton3D(context, pack, 10f)
+
+        // Sol Menülü Ayarlar & TV/Sistem Kartları
+        settingsLeftMenu.setBackgroundColor(pack.sidebarBg)
+        txtSettingsMenuHeader.setTextColor(pack.accent)
+        settingsMenuDivider.setBackgroundColor(pack.cardBorder)
+        cardTvPrefs.background = ThemeEngine.card3D(context, pack, 14f)
+        cardSystemHealth.background = ThemeEngine.card3D(context, pack, 14f)
+        cardMaintenance.background = ThemeEngine.card3D(context, pack, 14f)
+        txtTvPrefsTitle.setTextColor(pack.accent)
+        txtTvStartModeLabel.setTextColor(pack.textSecondary)
+        txtDefQualLabel.setTextColor(pack.textSecondary)
+        txtHealthTitle.setTextColor(pack.accent)
+        txtMaintenanceTitle.setTextColor(pack.accent)
+        styleCardBtn(btnRefreshHealth, pack)
+        styleCardBtn(btnFixHealthNotif, pack)
+        styleCardBtn(btnFixHealthBattery, pack)
+        styleCardBtn(btnFixHealthKurulum, pack)
+        styleCardBtn(btnClearCacheOnly, pack)
+        refreshPlayerPrefsUi()
+        refreshSystemHealthUi()
 
         val inputs = listOf(
             editM3uName, editM3uUrl, editXtreamName, editXtreamServer, editXtreamUser, editXtreamPass,
@@ -1821,16 +2153,18 @@ class KokpitController(private val context: Context, private val rootView: View)
             }
             themeButtonsContainer.addView(btn)
         }
-    }
-
-    // =========================================================
-    // ANA IZGARA: SÜRÜKLE-BIRAK SIRALAMA
+    }// =========================================================
+    // ANA IZGARA: SÜRÜKLE-BIRAK SIRALAMA & PROFİL YÜKLEME
     // =========================================================
     private fun loadProfileState() {
         val p = getProfilePrefs()
         currentThemeId = p.getString("theme_id", "tvbox_dark") ?: "tvbox_dark"
         currentOrientMode = p.getString("orient_mode", "auto") ?: "auto"
         selectedMaxQuality = p.getInt("tv_max_quality", 0)
+        tvStartFullscreen = p.getBoolean("tv_start_fullscreen", false)
+        tvAutoResumeLast = p.getBoolean("tv_auto_resume_last", true)
+        keepScreenOnPref = p.getBoolean("keep_screen_on", true)
+        rootKokpitFrame.keepScreenOn = keepScreenOnPref
         (context as? PhoneMainActivity)?.applyOrientationMode(currentOrientMode)
         loadPlaylists(); loadFavorites(); loadRadioFavorites(); loadHiddenApps(); loadAppTilesOrder()
     }
@@ -2103,7 +2437,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         txtFilmPlayingTitle.text = "🎬 ${item.name}"
         syncVolumeUi()
         workspaceTopBar.visibility = View.GONE; topBarDivider.visibility = View.GONE
-        sidebarContainer.visibility = View.GONE; sidebarDivider.visibility = View.GONE
+        setWorkspaceSidebarVisible(false)
         filmBrowserLayout.visibility = View.GONE
         filmPlayerContainer.visibility = View.VISIBLE
         carMediaSession?.updatePlayback(true, item.name, "Sinema • ${item.group}")
@@ -2130,7 +2464,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         filmPlayerContainer.visibility = View.GONE
         filmBrowserLayout.visibility = View.VISIBLE
         workspaceTopBar.visibility = View.VISIBLE; topBarDivider.visibility = View.VISIBLE
-        sidebarContainer.visibility = View.VISIBLE; sidebarDivider.visibility = View.VISIBLE
+        setWorkspaceSidebarVisible(currentAppId != "settings" && currentAppId != "tv")
     }
 
     // =========================================================
@@ -2359,38 +2693,40 @@ class KokpitController(private val context: Context, private val rootView: View)
     }
 
     // =========================================================
-    // PRO CANLI TV MOTORU
+    // PRO CANLI TV MOTORU (MANOS TV TARZI BÖLÜNMÜŞ ÖNİZLEME)
     // =========================================================
     private fun cycleQualityMode() {
         val curIdx = qualityOptions.indexOf(selectedMaxQuality).coerceAtLeast(0)
         selectedMaxQuality = qualityOptions[(curIdx + 1) % qualityOptions.size]
         getProfilePrefs().edit().putInt("tv_max_quality", selectedMaxQuality).apply()
         updateQualityLabel()
+        refreshPlayerPrefsUi()
         exoPlayer?.let { ProStreamEngine.applyQuality(it, selectedMaxQuality, forceLowestForFastStart = false) }
-        Toast.makeText(context, "Yayın Kalitesi: ${qualityLabelText()}", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, "Çözünürlük: ${qualityLabelText()}", Toast.LENGTH_SHORT).show()
     }
 
-    private fun qualityLabelText(): String = if (selectedMaxQuality == 0) "Oto" else "${selectedMaxQuality}p"
+    private fun qualityLabelText(): String = if (selectedMaxQuality == 0) "Otomatik" else "${selectedMaxQuality}p"
 
-    private fun updateQualityLabel() { btnQualityMode.text = "⚙ ${qualityLabelText()}" }
+    private fun updateQualityLabel() { btnQualityMode.text = "Çözünürlük: ${qualityLabelText()}" }
 
     private fun toggleTvFullscreen(full: Boolean) {
         isFullscreen = full
         val vis = if (full) View.GONE else View.VISIBLE
         workspaceTopBar.visibility = vis; topBarDivider.visibility = vis
-        sidebarContainer.visibility = vis; sidebarDivider.visibility = vis
-        tvTopBar.visibility = vis; playerBottomBar.visibility = vis
+        setWorkspaceSidebarVisible(!full && currentAppId != "settings" && currentAppId != "tv")
+        tvTopBar.visibility = vis
+        playerBottomBar.visibility = vis
+        tvManosBottomBar.visibility = vis
         channelListPanel.visibility = if (full) View.GONE else if (isChannelListVisible) View.VISIBLE else View.GONE
         btnExitFullscreen.visibility = if (full) View.VISIBLE else View.GONE
-        val pad = if (full) 0 else (8 * context.resources.displayMetrics.density).toInt()
+        applyPreviewRounding(!full)
+        val pad = if (full) 0 else dp(8)
         panelTv.setPadding(pad, pad, pad, pad)
-        val lp = tvPlayerColumn.layoutParams as LinearLayout.LayoutParams
-        lp.rightMargin = if (full || !isChannelListVisible) 0 else pad
-        tvPlayerColumn.layoutParams = lp
         if (full) {
             playerView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FILL
             showFullscreenHud()
         } else {
+            applyResizeModeUi()
             hideFullscreenHud()
         }
     }
@@ -2424,9 +2760,17 @@ class KokpitController(private val context: Context, private val rootView: View)
     }
 
     private fun showTvPanel() {
-        stopAllBackgroundMedia(); animateSmoothEntry(panelTv); buildPlaylistChips()
+        stopAllBackgroundMedia()
+        setWorkspaceSidebarVisible(false)
+        animateSmoothEntry(panelTv)
+        buildPlaylistChips()
         if (allChannels.isEmpty() && playlists.isNotEmpty()) {
             currentPlaylistIndex = 0; buildPlaylistChips(); fetchSinglePlaylist(0)
+        } else if (tvAutoResumeLast) {
+            autoStartRememberedOrFirst()
+        }
+        if (tvStartFullscreen) {
+            toggleTvFullscreen(true)
         }
     }
 
@@ -2477,8 +2821,8 @@ class KokpitController(private val context: Context, private val rootView: View)
 
     private fun updateNowPlayingHeader() {
         val ch = currentPlayingChannel ?: return
-        val resPart = if (liveResolutionText.isNotEmpty()) " • $liveResolutionText" else ""
-        txtNowPlaying.text = "🔴 ${ch.name}$resPart"
+        val resPart = if (liveResolutionText.isNotEmpty()) "  •  $liveResolutionText" else ""
+        txtNowPlaying.text = "${ch.name}$resPart"
     }
 
     private fun playChannelAt(position: Int) {
@@ -2495,7 +2839,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         liveResolutionText = ""
         getProfilePrefs().edit().putString("last_tv_channel_url", ch.url).apply()
 
-        txtNowPlaying.text = "🔴 CANLI • ${ch.name}"
+        txtNowPlaying.text = ch.name
         btnPlayPauseTv.text = "⏸"
         updateCurrentFavButton()
         channelAdapter?.notifyDataSetChanged()
@@ -2547,14 +2891,14 @@ class KokpitController(private val context: Context, private val rootView: View)
 
     private fun showCategoryPicker() {
         val cats = LinkedHashSet<String>()
-        cats.add("Tüm Kategoriler")
+        cats.add("Tüm kanallar")
         for (ch in allChannels) if (ch.group.isNotBlank()) cats.add(ch.group)
         val items = cats.toTypedArray()
         AlertDialog.Builder(context)
             .setTitle("📂 Kategori Seçin")
             .setItems(items) { _, which ->
                 selectedCategory = if (which == 0) "ALL" else items[which]
-                btnCategoryFilter.text = if (selectedCategory == "ALL") "📂 Tüm Kategoriler ▾" else "📂 $selectedCategory ▾"
+                btnCategoryFilter.text = if (selectedCategory == "ALL") "Tüm kanallar ▾" else "$selectedCategory ▾"
                 filterChannels(editChannelSearch.text.toString(), preserveScroll = false)
             }
             .show()
@@ -2707,38 +3051,38 @@ class KokpitController(private val context: Context, private val rootView: View)
         playlistChipsContainer.removeAllViews()
         fun addChip(label: String, isSelected: Boolean, onClick: () -> Unit) {
             val btn = Button(context).apply {
-                text = label; textSize = 10f; isAllCaps = false; setPadding(18, 0, 18, 0)
+                text = label; textSize = 10f; isAllCaps = false; setPadding(14, 0, 14, 0)
                 background = if (isSelected) ThemeEngine.accentButton3D(context, pack, 8f) else ThemeEngine.card3D(context, pack, 8f)
                 setTextColor(if (isSelected) 0xFFFFFFFF.toInt() else pack.textPrimary)
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT
-                ).apply { rightMargin = 8 }
+                ).apply { rightMargin = 6 }
                 setOnClickListener { onClick() }
             }
             playlistChipsContainer.addView(btn)
         }
         if (playlists.size > 1) {
             addChip("🌐 Tüm Listeler", currentPlaylistIndex == -2) {
-                currentPlaylistIndex = -2; selectedCategory = "ALL"; btnCategoryFilter.text = "📂 Tüm Kategoriler ▾"
+                currentPlaylistIndex = -2; selectedCategory = "ALL"; btnCategoryFilter.text = "Tüm kanallar ▾"
                 buildPlaylistChips(); fetchAllPlaylistsMerged()
             }
         }
         addChip("⭐ Favoriler (${favoriteChannels.size})", currentPlaylistIndex == -1) {
-            currentPlaylistIndex = -1; selectedCategory = "ALL"; btnCategoryFilter.text = "📂 Tüm Kategoriler ▾"
+            currentPlaylistIndex = -1; selectedCategory = "ALL"; btnCategoryFilter.text = "Tüm kanallar ▾"
             buildPlaylistChips()
             allChannels.clear(); allChannels.addAll(favoriteChannels)
             filterChannels(editChannelSearch.text.toString(), preserveScroll = false)
         }
         for (i in playlists.indices) {
             addChip(playlists[i].name, i == currentPlaylistIndex) {
-                currentPlaylistIndex = i; selectedCategory = "ALL"; btnCategoryFilter.text = "📂 Tüm Kategoriler ▾"
+                currentPlaylistIndex = i; selectedCategory = "ALL"; btnCategoryFilter.text = "Tüm kanallar ▾"
                 buildPlaylistChips(); fetchSinglePlaylist(i)
             }
         }
     }
 
     private fun autoStartRememberedOrFirst() {
-        if (currentPlayingChannel != null || filteredChannels.isEmpty()) return
+        if (!tvAutoResumeLast || currentPlayingChannel != null || filteredChannels.isEmpty()) return
         val lastUrl = getProfilePrefs().getString("last_tv_channel_url", "") ?: ""
         val idx = if (lastUrl.isNotEmpty()) filteredChannels.indexOfFirst { it.url == lastUrl } else -1
         playChannelAt(if (idx >= 0) idx else 0)
@@ -2880,13 +3224,13 @@ class KokpitController(private val context: Context, private val rootView: View)
                         rowRoot.background = ThemeEngine.accentButton3D(context, pack, 10f)
                         txtName.setTextColor(0xFFFFFFFF.toInt()); txtSub.setTextColor(0xFFE2E8F0.toInt())
                     } else {
-                        rowRoot.background = ThemeEngine.roundedBox(context, pack.cardBg, pack.cardBorder, 10f)
+                        rowRoot.background = ThemeEngine.roundedBox(context, pack.inputBg, pack.cardBorder, 10f)
                         txtName.setTextColor(pack.textPrimary); txtSub.setTextColor(pack.textSecondary)
                     }
 
                     val bCol = badgeColors[position % badgeColors.size]
                     txtBadge.background = ThemeEngine.roundedBox(context, bCol, bCol, 8f)
-                    txtBadge.text = item.name.take(2).uppercase(Locale.getDefault())
+                    txtBadge.text = "${position + 1}"
 
                     if (item.logo.isNotEmpty()) {
                         imgLogo.visibility = View.VISIBLE; txtBadge.visibility = View.GONE
@@ -2897,10 +3241,11 @@ class KokpitController(private val context: Context, private val rootView: View)
                         imgLogo.visibility = View.GONE; txtBadge.visibility = View.VISIBLE
                     }
 
-                    txtName.text = if (isPlaying) "▶ ${item.name}" else item.name
-                    txtSub.text = "${item.group} • ${item.sourceName}"
-
                     val fav = isFavorite(item.url)
+                    val favPrefix = if (fav) "★ " else ""
+                    txtName.text = "${position + 1}  $favPrefix${item.name}"
+                    txtSub.text = item.group
+
                     btnStar.text = if (fav) "★" else "☆"
                     btnStar.setTextColor(if (fav) 0xFFF59E0B.toInt() else if (isPlaying) 0xFFFFFFFF.toInt() else pack.textSecondary)
                     btnStar.setOnClickListener { toggleFavorite(item) }
@@ -2918,7 +3263,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     }
 
     // =========================================================
-    // GALERİ, WEB & AYARLAR
+    // GALERİ, WEB & SOL MENÜLÜ AYARLAR
     // =========================================================
     private fun showGalleryPanel() {
         stopAllBackgroundMedia(); animateSmoothEntry(panelGallery); reloadGallery()
@@ -2988,8 +3333,11 @@ class KokpitController(private val context: Context, private val rootView: View)
 
     private fun showSettingsPanel(initialTab: Int) {
         stopAllBackgroundMedia()
+        setWorkspaceSidebarVisible(false)
         animateSmoothEntry(panelSettings)
         refreshVersionUi()
+        refreshPlayerPrefsUi()
+        refreshSystemHealthUi()
         editFilmM3uUrl.setText(getProfilePrefs().getString("film_m3u_url", RadioCatalog.DEFAULT_FILM_M3U_URL))
         editKokpitUrl.setText(getProfilePrefs().getString("kokpit_url", "https://veloce-auto.ai.studio"))
         val mail = licenseManager.getLoggedInEmail() ?: ""
@@ -3013,11 +3361,19 @@ class KokpitController(private val context: Context, private val rootView: View)
         val pack = currentPack()
         secM3u.visibility = if (index == 0) View.VISIBLE else View.GONE
         secXtream.visibility = if (index == 1) View.VISIBLE else View.GONE
-        secThemes.visibility = if (index == 2) View.VISIBLE else View.GONE
-        secLicense.visibility = if (index == 3) View.VISIBLE else View.GONE
-        secGeneral.visibility = if (index == 4) View.VISIBLE else View.GONE
+        secPlayerSystem.visibility = if (index == 2) View.VISIBLE else View.GONE
+        secThemes.visibility = if (index == 3) View.VISIBLE else View.GONE
+        secLicense.visibility = if (index == 4) View.VISIBLE else View.GONE
+        secGeneral.visibility = if (index == 5) View.VISIBLE else View.GONE
 
-        val tabs = listOf(tabM3u, tabXtream, tabThemes, tabLicense, tabGeneral)
+        if (index == 2) {
+            refreshPlayerPrefsUi()
+            refreshSystemHealthUi()
+        } else if (index == 4) {
+            updateLicenseIndicators()
+        }
+
+        val tabs = listOf(tabM3u, tabXtream, tabPlayer, tabThemes, tabLicense, tabGeneral)
         for (i in tabs.indices) {
             if (i == index) {
                 tabs[i].background = ThemeEngine.accentButton3D(context, pack, 10f)
