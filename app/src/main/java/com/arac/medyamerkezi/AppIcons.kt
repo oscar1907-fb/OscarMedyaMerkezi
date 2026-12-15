@@ -34,6 +34,18 @@ object AppIcons {
                 }
                 c.drawPath(path, p)
             }
+            "ytmusic" -> {
+                drawGradRect(c, bgRect, r, 0xFFFF1E1E.toInt(), 0xFFB91C1C.toInt())
+                p.color = Color.WHITE
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = w * 0.065f
+                c.drawCircle(w * 0.50f, h * 0.50f, w * 0.31f, p)
+                p.style = Paint.Style.FILL
+                val play = Path().apply {
+                    moveTo(w * 0.43f, h * 0.36f); lineTo(w * 0.65f, h * 0.50f); lineTo(w * 0.43f, h * 0.64f); close()
+                }
+                c.drawPath(play, p)
+            }
             "ytkids" -> {
                 drawGradRect(c, bgRect, r, 0xFFFF3B30.toInt(), 0xFFFF9500.toInt())
                 p.color = Color.WHITE
@@ -54,6 +66,15 @@ object AppIcons {
                 p.color = 0xFFEF4444.toInt()
                 c.drawRoundRect(RectF(w * 0.24f, h * 0.30f, w * 0.46f, h * 0.43f), w * 0.04f, w * 0.04f, p)
                 drawCenteredText(c, "HD", w * 0.35f, h * 0.40f, w * 0.11f, Color.WHITE)
+            }
+            "iptv" -> {
+                drawGradRect(c, bgRect, r, 0xFF06B6D4.toInt(), 0xFF4F46E5.toInt())
+                p.color = Color.WHITE; p.style = Paint.Style.STROKE; p.strokeWidth = w * 0.055f; p.strokeCap = Paint.Cap.ROUND
+                c.drawArc(RectF(w * 0.24f, h * 0.14f, w * 0.76f, h * 0.56f), 215f, 110f, false, p)
+                c.drawArc(RectF(w * 0.34f, h * 0.24f, w * 0.66f, h * 0.52f), 215f, 110f, false, p)
+                p.style = Paint.Style.FILL
+                c.drawRoundRect(RectF(w * 0.16f, h * 0.44f, w * 0.84f, h * 0.80f), w * 0.12f, w * 0.12f, p)
+                drawCenteredText(c, "IPTV", w * 0.50f, h * 0.70f, w * 0.24f, 0xFF1E3A8A.toInt())
             }
             "films" -> {
                 drawGradRect(c, bgRect, r, 0xFF7C3AED.toInt(), 0xFF4338CA.toInt())
@@ -150,11 +171,12 @@ object AppIcons {
                 c.drawArc(RectF(w * 0.24f, h * 0.48f, w * 0.76f, h * 0.76f), 20f, 140f, false, p)
                 p.style = Paint.Style.FILL
             }
-            "blutv" -> {
-                drawGradRect(c, bgRect, r, 0xFF0B2545.toInt(), 0xFF030B1A.toInt())
-                p.color = 0xFF00D2FF.toInt()
-                c.drawRoundRect(RectF(w * 0.20f, h * 0.66f, w * 0.80f, h * 0.72f), w * 0.03f, w * 0.03f, p)
-                drawCenteredText(c, "bluTV", w * 0.50f, h * 0.56f, w * 0.25f, Color.WHITE)
+            "hbomax", "blutv" -> {
+                drawGradRect(c, bgRect, r, 0xFF1D4ED8.toInt(), 0xFF0B0F2E.toInt())
+                drawCenteredText(c, "HBO", w * 0.50f, h * 0.48f, w * 0.27f, Color.WHITE)
+                p.color = 0xFF38BDF8.toInt()
+                c.drawRoundRect(RectF(w * 0.24f, h * 0.54f, w * 0.76f, h * 0.58f), w * 0.02f, w * 0.02f, p)
+                drawCenteredText(c, "max", w * 0.50f, h * 0.80f, w * 0.29f, 0xFFE0E7FF.toInt())
             }
             "exxen" -> {
                 drawGradRect(c, bgRect, r, 0xFFFFD100.toInt(), 0xFFE5A100.toInt())
