@@ -1,8 +1,11 @@
 package com.arac.medyamerkezi
 
 import android.app.AlertDialog
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -16,17 +19,49 @@ import androidx.core.content.FileProvider
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 
+class UpdateInstallReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        if (intent == null) return
+        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        when (status) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                val confirmIntent: Intent? = if (Build.VERSION.SDK_INT >= 33) {
+                    intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableExtra(Intent.EXTRA_INTENT)
+                }
+                if (confirmIntent != null) {
+                    confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    try {
+                        context.startActivity(confirmIntent)
+                    } catch (_: Exception) {}
+                }
+            }
+            PackageInstaller.STATUS_SUCCESS -> {
+                Toast.makeText(context, "✅ Araç Medya başarıyla güncellendi!", Toast.LENGTH_LONG).show()
+            }
+            PackageInstaller.STATUS_FAILURE_ABORTED -> {
+                Toast.makeText(context, "Güncelleme iptal edildi.", Toast.LENGTH_SHORT).show()
+            }
+            else -> {
+                val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "Bilinmeyen hata"
+                Toast.makeText(context, "Güncelleme tamamlanamadı: $msg", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+}
+
 object UpdateManager {
 
     private const val RELEASE_API_URL =
         "https://api.github.com/repos/bkmlojfiloyonetimi-gif/AracMedyaMerkezi/releases/latest"
-    private const val DUYURU_URL =
-        "https://bkmlojfiloyonetimi-gif.github.io/AracMedyaMerkezi/duyuru.json"
     private const val PORTAL_URL =
         "https://bkmlojfiloyonetimi-gif.github.io/AracMedyaMerkezi/"
 
@@ -38,7 +73,7 @@ object UpdateManager {
         val versionName: String,
         val apkUrl: String,
         val apkName: String,
-        val notes: String
+        val releaseNotes: String
     )
 
     @Suppress("DEPRECATION")
@@ -113,55 +148,30 @@ object UpdateManager {
         val json = JSONObject(body)
         val tag = json.optString("tag_name", "").trim()
         val remoteCode = tag.substringAfterLast('.').toLongOrNull() ?: return null
+        val releaseBody = json.optString("body", "").trim()
 
         var directUrl = ""
-        var kurulumUrl = ""
         val assets = json.optJSONArray("assets")
         if (assets != null) {
             for (i in 0 until assets.length()) {
                 val a = assets.getJSONObject(i)
                 val name = a.optString("name", "")
                 val dl = a.optString("browser_download_url", "")
-                if (name.equals("AracMedya.apk", ignoreCase = true)) directUrl = dl
-                else if (name.equals("AracMedya-Kurulum.apk", ignoreCase = true)) kurulumUrl = dl
+                if (name.equals("AracMedya.apk", ignoreCase = true)) {
+                    directUrl = dl
+                    break
+                }
             }
         }
-        // Uygulama içi güncellemede doğrudan ana APK indirilir (silmeden tek adımda üstüne kurar)
-        val finalUrl = directUrl.ifEmpty { kurulumUrl }.ifEmpty { PORTAL_URL }
-        val finalName = if (directUrl.isNotEmpty()) "AracMedya.apk" else "AracMedya-Kurulum.apk"
-        val notes = fetchReleaseNotes()
+        val finalUrl = directUrl.ifEmpty { PORTAL_URL }
 
         return ReleaseInfo(
             versionCode = remoteCode,
             versionName = tag.ifEmpty { "v1.0.$remoteCode" },
             apkUrl = finalUrl,
-            apkName = finalName,
-            notes = notes
+            apkName = "AracMedya.apk",
+            releaseNotes = releaseBody
         )
-    }
-
-    private fun fetchReleaseNotes(): String {
-        return try {
-            val conn = URL("$DUYURU_URL?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection
-            conn.connectTimeout = 5000
-            conn.readTimeout = 5000
-            if (conn.responseCode != 200) return ""
-            val body = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
-            val json = JSONObject(body)
-            val sb = StringBuilder()
-            val msg = json.optString("mesaj", "").trim()
-            if (msg.isNotEmpty()) sb.append(msg).append("\n\n")
-            val arr = json.optJSONArray("yenilikler")
-            if (arr != null) {
-                for (i in 0 until arr.length()) {
-                    val item = arr.optString(i, "").trim()
-                    if (item.isNotEmpty()) sb.append("• ").append(item).append("\n")
-                }
-            }
-            sb.toString().trim()
-        } catch (_: Exception) {
-            ""
-        }
     }
 
     private fun showUpdateDialog(context: Context, rel: ReleaseInfo, isPhoneDevice: Boolean) {
@@ -169,12 +179,14 @@ object UpdateManager {
         val details = buildString {
             append("Mevcut Sürüm: v$localName\n")
             append("Yeni Sürüm: ${rel.versionName}\n")
-            if (rel.notes.isNotEmpty()) {
-                append("\nYenilikler:\n")
-                append(rel.notes)
+            if (rel.releaseNotes.isNotEmpty()) {
+                append("\nSürüm Notu:\n")
+                append(rel.releaseNotes.take(400))
             }
-            if (!isPhoneDevice) {
-                append("\n\nNot: Güncelleme kurulumu için telefonunuzdan uygulamayı açıp 'Şimdi Güncelle'ye dokunabilirsiniz.")
+            if (isPhoneDevice) {
+                append("\n\nUygulama eski sürümü silmeden doğrudan kendi kendini güncelleyecektir.")
+            } else {
+                append("\n\nNot: Güncelleme kurulumu için telefonunuzdan uygulamayı açıp 'Şimdi Güncelle'ye dokunun.")
             }
         }
 
@@ -213,7 +225,7 @@ object UpdateManager {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
             AlertDialog.Builder(context)
                 .setTitle("Yükleme İzni Gerekli")
-                .setMessage("Güncellemeyi otomatik kurabilmek için 'Bu kaynaktan izin ver' seçeneğini açın, ardından tekrar 'Güncelle'ye basın.")
+                .setMessage("Uygulamanın kendini doğrudan güncelleyebilmesi için 'Bu kaynaktan izin ver' seçeneğini açın, ardından tekrar 'Şimdi Güncelle'ye basın.")
                 .setPositiveButton("İzni Aç") { _, _ ->
                     try {
                         context.startActivity(
@@ -292,7 +304,7 @@ object UpdateManager {
 
                 mainHandler.post {
                     dlg.dismiss()
-                    launchApkInstaller(context, outFile)
+                    installWithPackageInstallerSession(context, outFile)
                 }
             } catch (e: Exception) {
                 mainHandler.post {
@@ -304,7 +316,39 @@ object UpdateManager {
         }.start()
     }
 
-    private fun launchApkInstaller(context: Context, apkFile: File) {
+    private fun installWithPackageInstallerSession(context: Context, apkFile: File) {
+        try {
+            val packageInstaller = context.packageManager.packageInstaller
+            val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+                setAppPackageName(context.packageName)
+            }
+            val sessionId = packageInstaller.createSession(params)
+            val session = packageInstaller.openSession(sessionId)
+
+            FileInputStream(apkFile).use { input ->
+                session.openWrite("aracmedya_self_update", 0, apkFile.length()).use { output ->
+                    input.copyTo(output)
+                    session.fsync(output)
+                }
+            }
+
+            val intent = Intent(context, UpdateInstallReceiver::class.java).apply {
+                action = "com.arac.medyamerkezi.ACTION_INSTALL_COMMIT"
+            }
+            val flags = if (Build.VERSION.SDK_INT >= 31) {
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+            } else {
+                PendingIntent.FLAG_UPDATE_CURRENT
+            }
+            val pendingIntent = PendingIntent.getBroadcast(context, sessionId, intent, flags)
+            session.commit(pendingIntent.intentSender)
+            session.close()
+        } catch (_: Exception) {
+            launchLegacyApkInstaller(context, apkFile)
+        }
+    }
+
+    private fun launchLegacyApkInstaller(context: Context, apkFile: File) {
         try {
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
             val intent = Intent(Intent.ACTION_VIEW).apply {
