@@ -1,10 +1,14 @@
 package com.arac.medyamerkezi
 
+import android.Manifest
+import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
@@ -13,6 +17,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -45,12 +51,24 @@ object AnnouncementManager {
         prefs(context).edit().putString("last_seen_id", id).apply()
     }
 
+    private fun ensureNotificationPermission(context: Context) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            (context as? Activity)?.let { act ->
+                ActivityCompat.requestPermissions(act, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 709)
+            }
+        }
+    }
+
     fun checkAnnouncement(
         context: Context,
         manualOpen: Boolean,
         isPhoneDevice: Boolean,
         onBadgeState: ((hasUnread: Boolean) -> Unit)? = null
     ) {
+        ensureNotificationPermission(context)
         Thread {
             val ann = fetchAnnouncement()
             mainHandler.post {
@@ -154,7 +172,7 @@ object AnnouncementManager {
                 setPadding(dp(12), dp(10), dp(12), dp(10))
             }
             listCard.addView(TextView(context).apply {
-                text = "✨ Yenilikler & Notlar"
+                text = "✨ Detaylar"
                 textSize = 12f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(0xFF38BDF8.toInt())
@@ -180,27 +198,11 @@ object AnnouncementManager {
         val dlg = AlertDialog.Builder(context).setView(root).create()
         dlg.window?.setBackgroundDrawableResource(android.R.color.transparent)
 
-        val btnUpdate = Button(context).apply {
-            text = "⬇ Güncelleme Kontrolü"
-            textSize = 12f; isAllCaps = false; setTextColor(Color.WHITE)
-            background = round(0xFF0284C7.toInt(), 10)
-            setPadding(dp(14), 0, dp(14), 0)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, dp(40)
-            ).apply { rightMargin = dp(8) }
-            setOnClickListener {
-                markRead(context, ann.id)
-                onBadgeState?.invoke(false)
-                dlg.dismiss()
-                UpdateManager.checkForUpdate(context, manualCheck = true, isPhoneDevice = isPhoneDevice)
-            }
-        }
-
         val btnOk = Button(context).apply {
-            text = "✓ Okudum"
+            text = "✓ Tamam"
             textSize = 12f; isAllCaps = false; setTextColor(Color.WHITE)
             background = round(0xFF10B981.toInt(), 10)
-            setPadding(dp(16), 0, dp(16), 0)
+            setPadding(dp(18), 0, dp(18), 0)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(40))
             setOnClickListener {
                 markRead(context, ann.id)
@@ -209,7 +211,6 @@ object AnnouncementManager {
             }
         }
 
-        btnRow.addView(btnUpdate)
         btnRow.addView(btnOk)
 
         root.addView(badge)
