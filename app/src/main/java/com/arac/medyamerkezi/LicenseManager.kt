@@ -282,7 +282,7 @@ class LicenseManager(private val context: Context) {
         }.start()
     }
 
-    fun syncAdminListFromCloudAsync(force: Boolean = false) {
+    fun syncAdminListFromCloudAsync(force: Boolean = false, onSynced: (() -> Unit)? = null) {
         val apiUrl = getLicenseApiUrl()
         if (apiUrl.isEmpty() || !requireAdmin()) return
         val now = System.currentTimeMillis()
@@ -297,28 +297,44 @@ class LicenseManager(private val context: Context) {
                 if (!json.optBoolean("ok", false)) return@Thread
                 val arr = json.optJSONArray("licenses") ?: return@Thread
 
+                val localList = readLocalAdminLicenses()
+                val localByKey = localList.associateBy { it.key.uppercase(Locale.ROOT) }
+
                 val cloudMap = LinkedHashMap<String, GeneratedLicense>()
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
                     val k = o.optString("key", "").trim().uppercase(Locale.ROOT)
                     if (k.isEmpty()) continue
-                    val st = o.optString("status", "UNUSED")
+                    var st = o.optString("status", "UNUSED").trim().uppercase(Locale.ROOT)
+                    val locMatch = localByKey[k]
+                    val expVal = o.optLong("exp", locMatch?.expiresAt ?: 0L)
+
                     if (st == "REVOKED" || st == "DELETED") {
                         addBlockedKey(k)
+                    } else if (st == "UNUSED" && locMatch?.status == "ACTIVE") {
+                        st = "ACTIVE"
+                        pushLicenseActionToCloudAsync(JSONObject().apply {
+                            put("action", "activate")
+                            put("key", k)
+                            put("email", locMatch.targetEmail)
+                            put("plan", locMatch.planCode)
+                            put("exp", if (expVal > 0L) expVal else locMatch.expiresAt)
+                            put("deviceId", getDeviceId())
+                        })
                     }
+
                     cloudMap[k] = GeneratedLicense(
                         key = k,
-                        targetEmail = o.optString("email", ""),
-                        planCode = o.optString("plan", "MO01"),
-                        note = o.optString("note", ""),
-                        createdAt = o.optLong("created", 0L),
-                        expiresAt = o.optLong("exp", 0L),
+                        targetEmail = o.optString("email", locMatch?.targetEmail ?: ""),
+                        planCode = o.optString("plan", locMatch?.planCode ?: "MO01"),
+                        note = o.optString("note", locMatch?.note ?: ""),
+                        createdAt = o.optLong("created", locMatch?.createdAt ?: 0L),
+                        expiresAt = if (expVal > 0L) expVal else (locMatch?.expiresAt ?: 0L),
                         status = st,
-                        deletedAt = o.optLong("deletedAt", 0L)
+                        deletedAt = o.optLong("deletedAt", locMatch?.deletedAt ?: 0L)
                     )
                 }
 
-                val localList = readLocalAdminLicenses()
                 val merged = mutableListOf<GeneratedLicense>()
                 val seen = HashSet<String>()
 
@@ -339,11 +355,22 @@ class LicenseManager(private val context: Context) {
                             put("created", loc.createdAt)
                             put("exp", loc.expiresAt)
                         })
+                        if (loc.status == "ACTIVE") {
+                            pushLicenseActionToCloudAsync(JSONObject().apply {
+                                put("action", "activate")
+                                put("key", loc.key)
+                                put("email", loc.targetEmail)
+                                put("plan", loc.planCode)
+                                put("exp", loc.expiresAt)
+                                put("deviceId", getDeviceId())
+                            })
+                        }
                     }
                 }
 
                 merged.sortByDescending { it.createdAt }
                 saveAdminGeneratedLicenses(merged)
+                onSynced?.invoke()
             } catch (_: Exception) {}
         }.start()
     }
@@ -647,6 +674,21 @@ class LicenseManager(private val context: Context) {
             found.status = "ACTIVE"
             found.expiresAt = exp
             saveAdminGeneratedLicenses(adminList)
+        } else {
+            adminList.add(
+                0,
+                GeneratedLicense(
+                    key = key,
+                    targetEmail = cleanMail,
+                    planCode = planCode,
+                    note = "Cihazda aktifleştirildi",
+                    createdAt = now,
+                    expiresAt = exp,
+                    status = "ACTIVE",
+                    deletedAt = 0L
+                )
+            )
+            saveAdminGeneratedLicenses(adminList)
         }
 
         pushLicenseActionToCloudAsync(JSONObject().apply {
@@ -660,6 +702,12 @@ class LicenseManager(private val context: Context) {
             if (res != null && !res.optBoolean("allowed", true)) {
                 addBlockedKey(key)
                 clearUserActiveLicense(cleanMail, key)
+                val updatedList = readLocalAdminLicenses().toMutableList()
+                val target = updatedList.firstOrNull { it.key.equals(key, ignoreCase = true) }
+                if (target != null) {
+                    target.status = "REVOKED"
+                    saveAdminGeneratedLicenses(updatedList)
+                }
             }
         }
 
