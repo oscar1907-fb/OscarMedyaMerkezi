@@ -17,6 +17,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
 import android.widget.Button
@@ -381,26 +382,28 @@ class MainActivity : Activity() {
 
     private fun showShizukuCard() {
         shizukuCard.visibility = View.VISIBLE
+        val xiaomi = if (InstallUtils.isXiaomi)
+            "\n\nXiaomi / POCO / Redmi: Geliştirici seçeneklerinde \"USB ile yükle\" ve \"USB hata ayıklama (Güvenlik ayarları)\" açık olmalı. Bu cihazlarda çoğu zaman root gerekir." else ""
         val mgr = InstallUtils.shizukuManagerPackage(this)
         when {
             ShizukuUtils.ready() -> {
-                shizukuTv.text = "✅  Shizuku hazır! Yukarıdan \"Shizuku ile dene\"ye dokunun."
+                shizukuTv.text = "✅  Shizuku hazır! Yukarıdan \"Shizuku ile dene\"ye dokunun.$xiaomi"
                 shizukuBtn.visibility = View.GONE
             }
             ShizukuUtils.isAvailable() -> {
-                shizukuTv.text = "Shizuku çalışıyor ama izin verilmemiş."
+                shizukuTv.text = "Shizuku çalışıyor ama izin verilmemiş.$xiaomi"
                 shizukuBtn.text = "Shizuku İzni Ver"
                 shizukuBtn.visibility = View.VISIBLE
                 shizukuBtn.setOnClickListener { try { Shizuku.requestPermission(SHIZUKU_REQ) } catch (_: Throwable) {} }
             }
             mgr != null -> {
-                shizukuTv.text = "Shizuku kurulu ama çalışmıyor. Shizuku'yu açıp başlatın, sonra buraya dönün."
+                shizukuTv.text = "Shizuku kurulu ama çalışmıyor. Shizuku'yu açıp başlatın, sonra buraya dönün.$xiaomi"
                 shizukuBtn.text = "Shizuku'yu Aç"
                 shizukuBtn.visibility = View.VISIBLE
                 shizukuBtn.setOnClickListener { packageManager.getLaunchIntentForPackage(mgr)?.let { startActivity(it) } }
             }
             else -> {
-                shizukuTv.text = "Android 14/15 cihazlarda (Samsung hariç) Shizuku gerekir. İndirip Kablosuz Hata Ayıklama ile başlatın."
+                shizukuTv.text = "Android 14/15 cihazlarda (Samsung hariç) Shizuku gerekir. Shizuku-Next'i indirip Kablosuz Hata Ayıklama ile başlatın.$xiaomi"
                 shizukuBtn.text = "Shizuku-Next İndir"
                 shizukuBtn.visibility = View.VISIBLE
                 shizukuBtn.setOnClickListener { openUrl(SHIZUKU_NEXT_URL) }
@@ -520,6 +523,14 @@ class MainActivity : Activity() {
         shizukuCard.addView(shizukuTv)
         shizukuBtn = button("", ACCENT) {}
         shizukuCard.addView(shizukuBtn)
+        shizukuCard.addView(text(
+            "Shizuku nasıl başlatılır (Android 11 ve üstü, Wi-Fi gerekir):\n" +
+                "1. Ayarlar → Telefon hakkında → \"Derleme numarası\"na 7 kez dokunun.\n" +
+                "2. Geliştirici seçenekleri → \"Kablosuz hata ayıklama\"yı açın.\n" +
+                "3. Shizuku'yu açın → \"Kablosuz hata ayıklama ile başlat\" → eşleştirme kodunu girin.\n" +
+                "4. Shizuku \"çalışıyor\" yazınca buraya dönüp \"Shizuku İzni Ver\"e dokunun.",
+            13f, SUB
+        ).apply { setPadding(0, dp(10), 0, 0) })
         shizukuCard.addView(button("Geliştirici Seçeneklerini Aç", 0xFF334155.toInt()) {
             try { startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
             catch (_: Exception) { try { startActivity(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)) } catch (_: Exception) {} }
@@ -528,10 +539,10 @@ class MainActivity : Activity() {
 
         aaCard = card("3 · Android Auto Ayarı (Bir Kerelik)").apply { visibility = View.GONE }
         aaCard.addView(text(
-            "1. Android Auto ayarlarını açın.\n" +
-                "2. En alttaki 'Sürüm' satırına 10 kez dokunup Geliştirici Modunu açın.\n" +
-                "3. Sağ üstteki ⋮ → Geliştirici ayarları → 'Bilinmeyen kaynaklar'ı açın.\n" +
-                "4. Telefonu araca bağlayın; Araç Medya menüde görünecektir.",
+            "1. Aşağıdaki düğmeyle Android Auto ayarlarını açın.\n" +
+                "2. En alttaki \"Sürüm\" satırına 10 kez dokunup Geliştirici Modunu onaylayın.\n" +
+                "3. Sağ üstteki ⋮ → Geliştirici ayarları → \"Bilinmeyen kaynaklar\"ı açın.\n" +
+                "4. Telefonu araca bağlayın; görünmezse Android Auto ayarlarında \"Başlatıcıyı özelleştir\"den işaretleyin.",
             14f
         ).apply { setPadding(0, dp(8), 0, 0) })
         aaCard.addView(button("Android Auto Ayarlarını Aç", ACCENT) { openAndroidAutoSettings() })
@@ -539,6 +550,29 @@ class MainActivity : Activity() {
             info?.pkg?.let { p -> packageManager.getLaunchIntentForPackage(p)?.let { startActivity(it) } }
         })
         col.addView(aaCard)
+
+        val faqCard = card("🛠 Sorun Çözümleri")
+        faqCard.addView(text(
+            "• Android Auto'da hiç görünmüyor\n" +
+                "   Uygulamayı silip Kurulum'dan baştan yükleyin. Ayarlar → Uygulamalar → Araç Medya'da en altta \"Yükleyen\" satırı Play Store olmalı.\n\n" +
+                "• Samsung (A serisi dahil) açılmıyor / görünmüyor\n" +
+                "   Ayarlar → Güvenlik ve gizlilik → Auto Blocker'ı kapatın, uygulamayı silip yeniden kurun. Pil ayarını \"Kısıtlama yok\" yapın.\n\n" +
+                "• Kuruldu ama listede yok\n" +
+                "   Android Auto → sürüm satırına 10 kez dokun → ⋮ → Geliştirici ayarları → \"Bilinmeyen kaynaklar\" açık olsun. Android Auto önbelleğini temizleyip arabaya yeniden bağlanın.\n\n" +
+                "• Başlatıcıda gizli\n" +
+                "   Android Auto → Ayarlar → Başlatıcıyı özelleştir'de Araç Medya işaretli olsun.\n\n" +
+                "• Bildirim veya güncelleme gelmiyor\n" +
+                "   Ayarlar → Uygulamalar → Araç Medya → Pil ayarını \"Kısıtlama yok\" yapın ve Bildirimler kanalının açık olduğundan emin olun. Kurulum uygulaması telefonda kurulu kalmalıdır.\n\n" +
+                "• Hâlâ olmuyor\n" +
+                "   Yukarıdaki \"Telefonumu Kontrol Et\" → \"Raporu Kopyala\" ile raporu paylaşın.",
+            13f, SUB
+        ).apply { setPadding(0, dp(8), 0, 0) })
+        col.addView(faqCard)
+
+        col.addView(text(
+            "Bu kurulum aracı KingInstaller (GPL-3.0) kodu temel alınarak hazırlanmıştır.",
+            11f, SUB
+        ).apply { setPadding(0, dp(18), 0, 0); gravity = Gravity.CENTER })
 
         setContentView(scroll)
     }
