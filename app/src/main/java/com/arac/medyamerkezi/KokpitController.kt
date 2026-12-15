@@ -501,6 +501,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         applyTheme()
         refreshVersionUi()
         mainHandler.post(tickerRunnable)
+        ensureNotificationPermissionAndSync()
         checkAuthAndStart()
 
         licenseManager.syncRemoteAppName { _ ->
@@ -530,6 +531,22 @@ class KokpitController(private val context: Context, private val rootView: View)
                 txtUpdateStatus.text = statusText
             }
         }, 3000)
+    }
+
+    private fun ensureNotificationPermissionAndSync() {
+        BackgroundSyncWorker.schedule(context)
+        if (Build.VERSION.SDK_INT >= 33) {
+            val act = context as? Activity ?: return
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                ActivityCompat.requestPermissions(
+                    act,
+                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                    708
+                )
+            }
+        }
     }
 
     private fun updateNotificationButtonStyle() {
