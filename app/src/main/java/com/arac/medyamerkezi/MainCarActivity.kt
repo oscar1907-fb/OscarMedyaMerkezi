@@ -1,6 +1,8 @@
 package com.arac.medyamerkezi
 
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.view.WindowManager
 import com.google.android.apps.auto.sdk.CarActivity
@@ -8,6 +10,14 @@ import com.google.android.apps.auto.sdk.CarActivity
 class MainCarActivity : CarActivity() {
 
     private var controller: KokpitController? = null
+    private val uiHandler = Handler(Looper.getMainLooper())
+    private var lastWidth = 0
+    private var lastHeight = 0
+
+    private val resizeSyncRunnable = Runnable {
+        applyCarFullscreenUi()
+        controller?.onOrientationChanged()
+    }
 
     override fun onCreate(bundle: Bundle?) {
         super.onCreate(bundle)
@@ -16,11 +26,35 @@ class MainCarActivity : CarActivity() {
         val rootView = findViewById(android.R.id.content)
         controller = KokpitController(this, rootView)
         controller?.setup()
+        attachFullscreenWatcher(rootView)
     }
 
     override fun onResume() {
         super.onResume()
         applyCarFullscreenUi()
+        uiHandler.postDelayed({ applyCarFullscreenUi() }, 350)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun attachFullscreenWatcher(rootView: View) {
+        try {
+            c().decorView.setOnSystemUiVisibilityChangeListener { visibility ->
+                if ((visibility and View.SYSTEM_UI_FLAG_FULLSCREEN) == 0) {
+                    applyCarFullscreenUi()
+                }
+            }
+        } catch (_: Throwable) {}
+
+        rootView.addOnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
+            val w = right - left
+            val h = bottom - top
+            if (w > 0 && h > 0 && (w != lastWidth || h != lastHeight)) {
+                lastWidth = w
+                lastHeight = h
+                uiHandler.removeCallbacks(resizeSyncRunnable)
+                uiHandler.postDelayed(resizeSyncRunnable, 180)
+            }
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -45,7 +79,10 @@ class MainCarActivity : CarActivity() {
         } catch (_: Throwable) {}
 
         try {
-            c().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+            c().addFlags(
+                WindowManager.LayoutParams.FLAG_FULLSCREEN or
+                    WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+            )
             c().decorView.systemUiVisibility = (
                 View.SYSTEM_UI_FLAG_FULLSCREEN or
                     View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
@@ -57,6 +94,7 @@ class MainCarActivity : CarActivity() {
     }
 
     override fun onDestroy() {
+        uiHandler.removeCallbacksAndMessages(null)
         super.onDestroy()
         controller?.release()
     }
