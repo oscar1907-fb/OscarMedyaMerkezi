@@ -57,7 +57,7 @@ object Diag {
                 line(false, "Yükleyen Play Store görünmüyor, Android Auto uygulamayı gizler")
                 out.append("     ").append(InstallUtils.sourceSummary(c, pkg).replace("\n", "\n     ")).append('\n')
                 tips += "Araç Medya'yı silin, bu Kurulum aracından baştan YÜKLE'ye dokunun."
-                tips += "Olmazsa aşağıdan Shizuku veya Root yöntemini deneyin."
+                tips += "Olmazsa aşağıdan Shizuku yöntemini deneyin."
             }
             InstallUtils.AAStatus.PENDING -> line(null, "Kurulum bilgisi henüz okunamadı, birkaç saniye sonra tekrar deneyin")
         }
