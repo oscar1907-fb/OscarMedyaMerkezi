@@ -10,7 +10,7 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.arac.medyamerkezi.kurulum"
+        applicationId = "com.arac.medyamerkezi.yukleyici"
         minSdk = 26
         targetSdk = 34
         versionCode = buildRunNumber
@@ -61,7 +61,6 @@ android {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
-    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:4.3")
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
 }
