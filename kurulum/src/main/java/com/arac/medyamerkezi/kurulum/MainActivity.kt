@@ -33,7 +33,7 @@ import kotlin.concurrent.thread
 @Suppress("DEPRECATION")
 class MainActivity : Activity() {
 
-    enum class Method(val title: String) { CLASSIC("Normal yöntem"), SHIZUKU("Shizuku"), ROOT("Root") }
+    enum class Method(val title: String) { CLASSIC("Normal yöntem"), SHIZUKU("Shizuku") }
 
     companion object {
         const val SHIZUKU_REQ = 41
@@ -193,14 +193,12 @@ class MainActivity : Activity() {
     private fun chooseMethod(): Method = when {
         InstallUtils.isSamsung -> Method.CLASSIC
         ShizukuUtils.ready() -> Method.SHIZUKU
-        InstallUtils.isXiaomi && InstallUtils.looksRooted() -> Method.ROOT
         else -> Method.CLASSIC
     }
 
     private fun available(m: Method) = when (m) {
         Method.CLASSIC -> true
         Method.SHIZUKU -> !InstallUtils.isSamsung
-        Method.ROOT -> InstallUtils.looksRooted()
     }
 
     private fun install(method: Method?) {
@@ -242,12 +240,6 @@ class MainActivity : Activity() {
                 val ok = ShizukuUtils.launchInstaller(this, f)
                 ui.post { if (!ok) failed("Shizuku ile yükleyici açılamadı. Shizuku'nun çalıştığından emin olun.") }
             }
-            Method.ROOT -> thread {
-                val uri = InstallUtils.contentUri(this, f)
-                InstallUtils.grantToInstallers(this, uri)
-                val (ok, _) = RootUtils.launchInstallerAsShell(uri.toString())
-                ui.post { if (!ok) failed("Root izni verilmedi veya yükleyici açılamadı.") }
-            }
         }
     }
 
@@ -281,11 +273,7 @@ class MainActivity : Activity() {
             }
             if (st == InstallUtils.AAStatus.INCOMPATIBLE && !fixTried) {
                 fixTried = true
-                val fixed = when {
-                    lastMethod == Method.ROOT -> RootUtils.setInstaller(pkg)
-                    ShizukuUtils.ready() -> ShizukuUtils.setInstaller(this, pkg)
-                    else -> false
-                }
+                val fixed = if (ShizukuUtils.ready()) ShizukuUtils.setInstaller(this, pkg) else false
                 if (fixed) {
                     Thread.sleep(1200)
                     st = InstallUtils.status(this, pkg)
@@ -383,7 +371,7 @@ class MainActivity : Activity() {
     private fun showShizukuCard() {
         shizukuCard.visibility = View.VISIBLE
         val xiaomi = if (InstallUtils.isXiaomi)
-            "\n\nXiaomi / POCO / Redmi: Geliştirici seçeneklerinde \"USB ile yükle\" ve \"USB hata ayıklama (Güvenlik ayarları)\" açık olmalı. Bu cihazlarda çoğu zaman root gerekir." else ""
+            "\n\nXiaomi / POCO / Redmi: Geliştirici seçeneklerinde \"USB ile yükle\" ve \"USB hata ayıklama (Güvenlik ayarları)\" açık olmalı." else ""
         val mgr = InstallUtils.shizukuManagerPackage(this)
         when {
             ShizukuUtils.ready() -> {
