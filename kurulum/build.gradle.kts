@@ -45,6 +45,16 @@ android {
         }
     }
 
+    packaging {
+        resources {
+            excludes += setOf(
+                "META-INF/LICENSE*",
+                "META-INF/NOTICE*",
+                "META-INF/DEPENDENCIES"
+            )
+        }
+    }
+
     lint {
         checkReleaseBuilds = false
         abortOnError = false
@@ -64,4 +74,9 @@ dependencies {
     implementation("org.lsposed.hiddenapibypass:hiddenapibypass:4.3")
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
+
+    // Gömülü Kablosuz ADB (TLS Eşleştirme & Yerel Shell Kurulumu)
+    implementation("com.github.MuntashirAkon:libadb-android:3.1.0")
+    implementation("io.github.muntashirakon:sun-security-android:1.1")
+    implementation("org.conscrypt:conscrypt-android:2.5.2")
 }
