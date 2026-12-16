@@ -107,6 +107,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     private val btnToggleEditOrder = rootView.findViewById(R.id.btnToggleEditOrder) as Button
     private val txtEditHint = rootView.findViewById(R.id.txtEditHint) as TextView
     private val homeGridContainer = rootView.findViewById(R.id.homeGridContainer) as LinearLayout
+    private val homeGridScroll = rootView.findViewById(R.id.homeGridScroll) as ScrollView
 
     // Çalışma Alanı & Üst Bar
     private val panelWorkspace = rootView.findViewById(R.id.panelWorkspace) as LinearLayout
@@ -272,6 +273,17 @@ class KokpitController(private val context: Context, private val rootView: View)
     private val tabThemes = rootView.findViewById(R.id.tabThemes) as Button
     private val tabLicense = rootView.findViewById(R.id.tabLicense) as Button
     private val tabGeneral = rootView.findViewById(R.id.tabGeneral) as Button
+    private val tabHomeScreen = rootView.findViewById(R.id.tabHomeScreen) as Button
+    private val secHomeScreen = rootView.findViewById(R.id.secHomeScreen) as ScrollView
+    private val secHomeScreenBox = rootView.findViewById(R.id.secHomeScreenBox) as LinearLayout
+    private val txtHomeGridTitle = rootView.findViewById(R.id.txtHomeGridTitle) as TextView
+    private val txtHomeGridDescription = rootView.findViewById(R.id.txtHomeGridDescription) as TextView
+    private val txtHomeGridSizeLabel = rootView.findViewById(R.id.txtHomeGridSizeLabel) as TextView
+    private val txtHomeGridTip = rootView.findViewById(R.id.txtHomeGridTip) as TextView
+    private val txtHomeGridInfo = rootView.findViewById(R.id.txtHomeGridInfo) as TextView
+    private val btnGridAuto = rootView.findViewById(R.id.btnGridAuto) as Button
+    private val btnGridCompact = rootView.findViewById(R.id.btnGridCompact) as Button
+    private val btnGridComfortable = rootView.findViewById(R.id.btnGridComfortable) as Button
     private val secM3u = rootView.findViewById(R.id.secM3u) as LinearLayout
     private val editM3uName = rootView.findViewById(R.id.editM3uName) as EditText
     private val editM3uUrl = rootView.findViewById(R.id.editM3uUrl) as EditText
@@ -488,6 +500,9 @@ class KokpitController(private val context: Context, private val rootView: View)
     private var currentAppId = "home"
     private var currentThemeId = "tvbox_dark"
     private var currentOrientMode = "auto"
+    private var homeGridSizeMode = "auto"
+    private var lastHomeGridWidth = 0
+    private var lastHomeGridHeight = 0
     private var isIptvActiveMode = false
     private var pendingIptvAccountIndex = -1
     private var currentPlayingChannel: ProStreamEngine.StreamItem? = null
@@ -1393,6 +1408,18 @@ class KokpitController(private val context: Context, private val rootView: View)
             isEditOrderMode = !isEditOrderMode; selectedSwapIndex = -1
             updateEditModeUi(); renderHomeGrid()
         }
+        homeGridScroll.addOnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
+            val width = right - left
+            val height = bottom - top
+            if (width > 0 && height > 0 && (width != lastHomeGridWidth || height != lastHomeGridHeight)) {
+                lastHomeGridWidth = width
+                lastHomeGridHeight = height
+                renderHomeGrid()
+            }
+        }
+        panelSettings.addOnLayoutChangeListener { _, left, _, right, _, _, _, _, _ ->
+            if (right - left > 0) applyResponsiveSettingsLayout()
+        }
 
         btnGlobalHome.setOnClickListener { showHomeGrid() }
         btnGlobalBack.setOnClickListener { handleGlobalBack() }
@@ -1556,6 +1583,10 @@ class KokpitController(private val context: Context, private val rootView: View)
         tabThemes.setOnClickListener { showSettingsTab(3) }
         tabLicense.setOnClickListener { showSettingsTab(4) }
         tabGeneral.setOnClickListener { showSettingsTab(5) }
+        tabHomeScreen.setOnClickListener { showSettingsTab(6) }
+        btnGridAuto.setOnClickListener { setHomeGridSizeMode("auto") }
+        btnGridCompact.setOnClickListener { setHomeGridSizeMode("compact") }
+        btnGridComfortable.setOnClickListener { setHomeGridSizeMode("comfortable") }
 
         btnTvStartPreview.setOnClickListener {
             tvStartFullscreen = false
@@ -2068,6 +2099,7 @@ class KokpitController(private val context: Context, private val rootView: View)
                             else hiddenAppIds.add(app.id)
                             saveHiddenApps()
                             renderAppVisibilityControls()
+                            renderHomeGrid()
                         }
                     }
                     row.addView(btn)
@@ -2146,6 +2178,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         updateNotificationButtonStyle()
         styleCardBtn(btnOrientHome, pack); styleCardBtn(btnThemeHome, pack)
         updateOrientButton(); updateEditModeUi()
+        updateHomeGridSettingsUi()
 
         workspaceTopBar.setBackgroundColor(pack.topBarBg)
         topBarDivider.setBackgroundColor(pack.cardBorder)
@@ -2250,6 +2283,11 @@ class KokpitController(private val context: Context, private val rootView: View)
         cardTvPrefs.background = ThemeEngine.card3D(context, pack, 14f)
         cardSystemHealth.background = ThemeEngine.card3D(context, pack, 14f)
         cardMaintenance.background = ThemeEngine.card3D(context, pack, 14f)
+        secHomeScreenBox.background = ThemeEngine.card3D(context, pack, 14f)
+        txtHomeGridTitle.setTextColor(pack.accent)
+        txtHomeGridDescription.setTextColor(pack.textSecondary)
+        txtHomeGridSizeLabel.setTextColor(pack.textPrimary)
+        txtHomeGridTip.setTextColor(pack.textSecondary)
         txtTvPrefsTitle.setTextColor(pack.accent)
         txtTvStartModeLabel.setTextColor(pack.textSecondary)
         txtDefQualLabel.setTextColor(pack.textSecondary)
@@ -2291,6 +2329,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         btnSaveKokpit.background = ThemeEngine.accentButton3D(context, pack, 10f)
         styleCardBtn(btnResetDefaults, pack)
         styleCardBtn(btnSetOrientAuto, pack); styleCardBtn(btnSetOrientLand, pack); styleCardBtn(btnSetOrientPort, pack)
+        updateHomeGridSettingsUi()
 
         secXtreamBox.background = ThemeEngine.card3D(context, pack, 14f)
         licStatusCard.background = ThemeEngine.card3D(context, pack, 14f, true)
@@ -2381,6 +2420,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         tvStartFullscreen = p.getBoolean("tv_start_fullscreen", false)
         tvAutoResumeLast = p.getBoolean("tv_auto_resume_last", true)
         keepScreenOnPref = p.getBoolean("keep_screen_on", true)
+        homeGridSizeMode = p.getString("home_grid_size_mode", "auto") ?: "auto"
         rootKokpitFrame.keepScreenOn = keepScreenOnPref
         (context as? PhoneMainActivity)?.applyOrientationMode(currentOrientMode)
         loadPlaylists(); loadXtreamPlaylists(); loadFavorites(); loadRadioFavorites(); loadHiddenApps(); loadAppTilesOrder()
@@ -2397,9 +2437,11 @@ class KokpitController(private val context: Context, private val rootView: View)
         btnOrientHome.text = when (currentOrientMode) {
             "landscape" -> "📱 Yatay"; "portrait" -> "📱 Dikey"; else -> "🔄 Oto"
         }
+        applyHomeHeaderLayout()
     }
 
     fun onOrientationChanged() {
+        applyHomeHeaderLayout()
         if (panelHomeGrid.visibility == View.VISIBLE) renderHomeGrid()
     }
 
@@ -2448,24 +2490,192 @@ class KokpitController(private val context: Context, private val rootView: View)
             styleCardBtn(btnToggleEditOrder, pack)
             txtEditHint.visibility = View.GONE
         }
+        applyHomeHeaderLayout()
+    }
+
+    private fun applyHomeHeaderLayout() {
+        val density = context.resources.displayMetrics.density
+        val widthDp = if (homeTopBar.width > 0) {
+            (homeTopBar.width / density).toInt()
+        } else {
+            context.resources.configuration.screenWidthDp
+        }
+        val compact = widthDp in 1..519
+        fun setCompactButton(button: Button, compactText: String, fullText: String) {
+            button.text = if (compact) compactText else fullText
+            button.textSize = if (compact) 14f else 11f
+            button.setPadding(if (compact) 0 else dp(8), 0, if (compact) 0 else dp(8), 0)
+            button.layoutParams = button.layoutParams.apply {
+                width = if (compact) dp(36) else LinearLayout.LayoutParams.WRAP_CONTENT
+            }
+        }
+        setCompactButton(
+            btnOrientHome,
+            "↻",
+            when (currentOrientMode) {
+                "landscape" -> "📱 Yatay"
+                "portrait" -> "📱 Dikey"
+                else -> "🔄 Oto"
+            }
+        )
+        setCompactButton(btnThemeHome, "🎨", "🎨 Tema")
+        setCompactButton(btnToggleEditOrder, if (isEditOrderMode) "✓" else "⇄", if (isEditOrderMode) "✓ Bitti" else "⇄ Sırala")
+        txtHomeLicenseBadge.visibility = if (widthDp in 1..399) View.GONE else View.VISIBLE
+    }
+
+    private fun setHomeGridSizeMode(mode: String) {
+        if (mode !in setOf("auto", "compact", "comfortable")) return
+        homeGridSizeMode = mode
+        getProfilePrefs().edit().putString("home_grid_size_mode", mode).apply()
+        updateHomeGridSettingsUi()
+        renderHomeGrid()
+    }
+
+    private fun updateHomeGridSettingsUi(columns: Int = 0, rows: Int = 0, appCount: Int = 0) {
+        val pack = currentPack()
+        val compactLabels = context.resources.configuration.screenWidthDp < 420
+        val options = listOf(
+            btnGridAuto to ("auto" to if (compactLabels) "Oto" else "Otomatik sığdır"),
+            btnGridCompact to ("compact" to "Kompakt"),
+            btnGridComfortable to ("comfortable" to "Rahat")
+        )
+        for ((button, option) in options) {
+            val selected = homeGridSizeMode == option.first
+            button.text = if (selected) "✓ ${option.second}" else option.second
+            button.contentDescription = when (option.first) {
+                "auto" -> "Otomatik sığdır"
+                "compact" -> "Kompakt kart boyutu"
+                else -> "Rahat kart boyutu"
+            }
+            button.background = if (selected) ThemeEngine.accentButton3D(context, pack, 10f)
+            else ThemeEngine.card3D(context, pack, 10f)
+            button.setTextColor(if (selected) 0xFFFFFFFF.toInt() else pack.textPrimary)
+        }
+        txtHomeGridInfo.background = ThemeEngine.roundedBox(context, pack.inputBg, pack.cardBorder, 10f)
+        txtHomeGridInfo.setTextColor(pack.textSecondary)
+        txtHomeGridInfo.text = if (columns > 0 && rows > 0) {
+            "$appCount uygulama · $columns sütun × $rows satır · ${when (homeGridSizeMode) {
+                "compact" -> "Kompakt"
+                "comfortable" -> "Rahat"
+                else -> "Otomatik sığdır"
+            }}"
+        } else {
+            "Kartlar kullanılabilir ekran alanına göre boyutlanır; gerektiğinde ızgara kaydırılabilir."
+        }
+    }
+
+    private fun applyResponsiveSettingsLayout() {
+        val density = context.resources.displayMetrics.density
+        val widthDp = if (panelSettings.width > 0) {
+            (panelSettings.width / density).toInt()
+        } else {
+            context.resources.configuration.screenWidthDp
+        }
+        val compact = widthDp < 600
+        settingsLeftMenu.layoutParams = settingsLeftMenu.layoutParams.apply {
+            width = dp(if (compact) 58 else 176)
+        }
+        settingsLeftMenu.setPadding(dp(if (compact) 3 else 10), dp(10), dp(if (compact) 3 else 10), dp(10))
+        txtSettingsMenuHeader.text = if (compact) "⚙" else "⚙ AYARLAR MENÜSÜ"
+        txtSettingsMenuHeader.gravity = if (compact) Gravity.CENTER else Gravity.CENTER_VERTICAL
+
+        val tabs = listOf(
+            tabM3u to ("📡 M3U Listeleri" to "📡"),
+            tabXtream to ("🔑 Xtream IPTV" to "🔑"),
+            tabPlayer to ("📺 TV & Sistem" to "📺"),
+            tabThemes to ("🎨 Temalar" to "🎨"),
+            tabLicense to ("🛡 Lisans & Hesap" to "🛡"),
+            tabGeneral to ("⚙ Genel & Menü" to "⚙"),
+            tabHomeScreen to ("▦ Ana Ekran" to "▦")
+        )
+        for ((button, labels) in tabs) {
+            button.text = if (compact) labels.second else labels.first
+            button.gravity = if (compact) Gravity.CENTER else Gravity.CENTER_VERTICAL or Gravity.START
+            button.setPadding(if (compact) 0 else dp(12), 0, if (compact) 0 else dp(8), 0)
+            button.minWidth = if (compact) 0 else dp(64)
+            button.contentDescription = labels.first
+        }
+
+        val m3uRow = editM3uName.parent as? LinearLayout ?: return
+        m3uRow.orientation = if (compact) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        editM3uName.layoutParams = (editM3uName.layoutParams as LinearLayout.LayoutParams).apply {
+            width = if (compact) LinearLayout.LayoutParams.MATCH_PARENT else dp(140)
+            weight = 0f
+            bottomMargin = if (compact) dp(6) else 0
+        }
+        editM3uUrl.layoutParams = (editM3uUrl.layoutParams as LinearLayout.LayoutParams).apply {
+            width = if (compact) LinearLayout.LayoutParams.MATCH_PARENT else 0
+            weight = if (compact) 0f else 1f
+            bottomMargin = if (compact) dp(6) else 0
+        }
+        btnAddM3u.layoutParams = (btnAddM3u.layoutParams as LinearLayout.LayoutParams).apply {
+            width = if (compact) LinearLayout.LayoutParams.MATCH_PARENT else LinearLayout.LayoutParams.WRAP_CONTENT
+        }
+        val settingsContent = panelSettings.getChildAt(2) as? FrameLayout
+        settingsContent?.setPadding(dp(if (compact) 7 else 12), dp(if (compact) 8 else 12), dp(if (compact) 7 else 12), dp(if (compact) 8 else 12))
+        updateHomeGridSettingsUi()
     }
 
     private fun renderHomeGrid() {
         val pack = currentPack()
         homeGridContainer.removeAllViews()
         val visList = visibleTiles()
+        if (visList.isEmpty()) {
+            txtHomeGridInfo.text = "Ana ekranda gösterilecek uygulama yok."
+            return
+        }
         val isPortrait = context.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
-        val columns = if (isPortrait) 3 else 5
-        val rows = (visList.size + columns - 1) / columns
         val density = context.resources.displayMetrics.density
-        val cardHeight = ((if (isPortrait) 118 else 122) * density).toInt()
-        val marginPx = (5 * density).toInt()
+        val widthPx = homeGridScroll.width.takeIf { it > 0 }
+            ?: context.resources.displayMetrics.widthPixels
+        val availableHeightPx = homeGridScroll.height.takeIf { it > 0 }
+            ?: (context.resources.displayMetrics.heightPixels - homeTopBar.height - dp(36))
+        val widthDp = (widthPx / density).toInt().coerceAtLeast(1)
+        val heightDp = (availableHeightPx / density).toInt().coerceAtLeast(1)
+        val (minimumTileWidth, minimumTileHeight, maximumTileHeight) = when (homeGridSizeMode) {
+            "compact" -> Triple(58, 44, 82)
+            "comfortable" -> Triple(98, 68, 132)
+            else -> Triple(64, 50, 112)
+        }
+        val maxColumns = (widthDp / minimumTileWidth).coerceIn(1, if (isPortrait) 6 else 9)
+        val rowGapDp = 5
+        var columns = 1
+        var cardHeightDp = 1
+        var bestHeight = -1
+        var bestMeetsMinimum = false
+        for (candidateColumns in 1..maxColumns) {
+            val tileWidth = widthDp / candidateColumns - 12
+            if (tileWidth < minimumTileWidth) continue
+            val candidateRows = (visList.size + candidateColumns - 1) / candidateColumns
+            val candidateHeight = (heightDp - rowGapDp * (candidateRows - 1)) / candidateRows
+            val meetsMinimum = candidateHeight >= minimumTileHeight
+            val scoreHeight = candidateHeight.coerceAtMost(maximumTileHeight)
+            if ((meetsMinimum && !bestMeetsMinimum) ||
+                (meetsMinimum == bestMeetsMinimum && scoreHeight > bestHeight)
+            ) {
+                columns = candidateColumns
+                cardHeightDp = candidateHeight.coerceAtLeast(1)
+                bestHeight = scoreHeight
+                bestMeetsMinimum = meetsMinimum
+            }
+        }
+        if (bestHeight < 0) {
+            columns = 1
+            cardHeightDp = ((heightDp - rowGapDp * (visList.size - 1)) / visList.size)
+                .coerceAtLeast(minimumTileHeight)
+        }
+        val rows = (visList.size + columns - 1) / columns
+        cardHeightDp = cardHeightDp.coerceAtMost(maximumTileHeight)
+        val cardHeight = (cardHeightDp * density).toInt().coerceAtLeast(dp(1))
+        val marginPx = dp(5)
+        applyHomeHeaderLayout()
+        updateHomeGridSettingsUi(columns, rows, visList.size)
 
         for (r in 0 until rows) {
             val rowLayout = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, cardHeight).apply {
-                    bottomMargin = marginPx * 2
+                    bottomMargin = dp(rowGapDp)
                 }
             }
             for (c in 0 until columns) {
@@ -2479,11 +2689,27 @@ class KokpitController(private val context: Context, private val rootView: View)
                     val tileTitle = cardView.findViewById(R.id.tileTitle) as TextView
 
                     tileIconImg.setImageDrawable(AppIcons.createIcon(context, tile.id))
+                    val iconSize = dp((cardHeightDp * 0.42f).toInt().coerceIn(20, 54))
+                    tileIconImg.layoutParams = tileIconImg.layoutParams.apply {
+                        width = iconSize
+                        height = iconSize
+                        if (this is LinearLayout.LayoutParams) {
+                            bottomMargin = if (cardHeightDp < 60) 0 else dp(4)
+                        }
+                    }
                     tileTitle.text = tile.title
 
                     val selected = isEditOrderMode && realIdx == selectedSwapIndex
                     tileRoot.background = ThemeEngine.card3D(context, pack, 16f, selected)
                     tileTitle.setTextColor(if (selected) pack.accent else pack.textPrimary)
+                    tileTitle.textSize = when {
+                        cardHeightDp < 54 -> 9f
+                        cardHeightDp < 70 -> 10f
+                        cardHeightDp < 88 -> 11f
+                        else -> 13f
+                    }
+                    val verticalPadding = if (cardHeightDp < 60) 1 else 3
+                    tileRoot.setPadding(dp(4), dp(verticalPadding), dp(4), dp(verticalPadding))
 
                     cardView.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
                         setMargins(marginPx, 0, marginPx, 0)
@@ -3837,6 +4063,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         stopAllBackgroundMedia()
         setWorkspaceSidebarVisible(false)
         animateSmoothEntry(panelSettings)
+        panelSettings.post { applyResponsiveSettingsLayout() }
         refreshVersionUi()
         refreshPlayerPrefsUi()
         refreshSystemHealthUi()
@@ -3868,6 +4095,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         secThemes.visibility = if (index == 3) View.VISIBLE else View.GONE
         secLicense.visibility = if (index == 4) View.VISIBLE else View.GONE
         secGeneral.visibility = if (index == 5) View.VISIBLE else View.GONE
+        secHomeScreen.visibility = if (index == 6) View.VISIBLE else View.GONE
 
         if (index == 0) {
             renderSettingsPlaylists()
@@ -3880,7 +4108,7 @@ class KokpitController(private val context: Context, private val rootView: View)
             updateLicenseIndicators()
         }
 
-        val tabs = listOf(tabM3u, tabXtream, tabPlayer, tabThemes, tabLicense, tabGeneral)
+        val tabs = listOf(tabM3u, tabXtream, tabPlayer, tabThemes, tabLicense, tabGeneral, tabHomeScreen)
         for (i in tabs.indices) {
             if (i == index) {
                 tabs[i].background = ThemeEngine.accentButton3D(context, pack, 10f)

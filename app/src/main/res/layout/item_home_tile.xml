@@ -5,16 +5,16 @@
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:gravity="center"
-    android:padding="10dp"
+    android:padding="6dp"
     android:background="@drawable/btn_3d_card">
 
     <!-- Canlı Gerçek Uygulama Amblemi -->
     <ImageView
         android:id="@+id/tileIconImg"
-        android:layout_width="62dp"
-        android:layout_height="62dp"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
         android:scaleType="fitCenter"
-        android:layout_marginBottom="8dp" />
+        android:layout_marginBottom="5dp" />
 
     <!-- Net Tek Satır Uygulama Adı -->
     <TextView
@@ -23,7 +23,7 @@
         android:layout_height="wrap_content"
         android:gravity="center"
         android:text="YouTube"
-        android:textSize="14sp"
+        android:textSize="12sp"
         android:textStyle="bold"
         android:textColor="#FFFFFF"
         android:singleLine="true"
