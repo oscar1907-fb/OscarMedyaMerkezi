@@ -73,7 +73,9 @@ jobs:
       - name: aauto-sdk JAR Hazırla
         run: |
           mkdir -p app/libs
-          curl -L -o aauto-sdk.aar https://jitpack.io/com/github/martoreto/aauto-sdk/v4.3/aauto-sdk-v4.3.aar
+          curl --fail --location --retry 3 --retry-delay 3 \
+            -o aauto-sdk.aar \
+            https://jitpack.io/com/github/martoreto/aauto-sdk/v4.3/aauto-sdk-v4.3.aar
           unzip -p aauto-sdk.aar classes.jar > app/libs/aauto-sdk.jar
 
       - name: Gradle Kur

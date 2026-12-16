@@ -1812,7 +1812,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         txtHealthBattery.setTextColor(if (batteryFree) 0xFF10B981.toInt() else 0xFFF59E0B.toInt())
 
         val hasKurulum = try {
-            context.packageManager.getPackageInfo("com.arac.medyamerkezi.kurulum", 0)
+            context.packageManager.getPackageInfo("com.arac.medyamerkezi.yukleyici", 0)
             true
         } catch (_: Throwable) { false }
         txtHealthKurulum.text = if (hasKurulum) "✅ Kurulum Köprüsü: Kurulu (Android Auto korumalı)" else "⚠ Kurulum Köprüsü: Kurulu değil"
@@ -1846,7 +1846,7 @@ class KokpitController(private val context: Context, private val rootView: View)
 
     private fun openKurulumBridgeApp() {
         try {
-            val launch = context.packageManager.getLaunchIntentForPackage("com.arac.medyamerkezi.kurulum")
+            val launch = context.packageManager.getLaunchIntentForPackage("com.arac.medyamerkezi.yukleyici")
             if (launch != null) {
                 launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 context.startActivity(launch)

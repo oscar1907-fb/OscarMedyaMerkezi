@@ -84,7 +84,7 @@ class MainActivity : Activity() {
             addAction(Intent.ACTION_PACKAGE_REPLACED)
             addDataScheme("package")
         }
-        ContextCompat.registerReceiver(this, packageReceiver, f, ContextCompat.RECEIVER_EXPORTED)
+        ContextCompat.registerReceiver(this, packageReceiver, f, ContextCompat.RECEIVER_NOT_EXPORTED)
 
         Shizuku.addRequestPermissionResultListener(shizukuPermission)
         Shizuku.addBinderReceivedListenerSticky(shizukuChanged)

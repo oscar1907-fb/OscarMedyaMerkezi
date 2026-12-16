@@ -18,11 +18,11 @@
 
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <queries>
-        <package android:name="com.arac.medyamerkezi.kurulum" />
+        <package android:name="com.arac.medyamerkezi.yukleyici" />
     </queries>
     <application
         android:name=".AracMedyaApp"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:hardwareAccelerated="true"
         android:icon="@drawable/ic_launcher_modern"
         android:roundIcon="@drawable/ic_launcher_modern"

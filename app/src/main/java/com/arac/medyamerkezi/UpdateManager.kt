@@ -66,7 +66,7 @@ object UpdateManager {
         "https://api.github.com/repos/bkmlojfiloyonetimi-gif/AracMedyaMerkezi/releases/latest"
     private const val PORTAL_URL =
         "https://bkmlojfiloyonetimi-gif.github.io/AracMedyaMerkezi/"
-    private const val KURULUM_PKG = "com.arac.medyamerkezi.kurulum"
+    private const val KURULUM_PKG = "com.arac.medyamerkezi.yukleyici"
     private const val KURULUM_ACTIVITY = "com.arac.medyamerkezi.kurulum.MainActivity"
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -302,6 +302,8 @@ object UpdateManager {
                         }
                     }
                 }
+                if (downloaded <= 0L) throw IllegalStateException("İndirilen APK boş")
+                validateDownloadedApk(context, outFile)
 
                 mainHandler.post {
                     dlg.dismiss()
@@ -316,6 +318,26 @@ object UpdateManager {
                 }
             }
         }.start()
+    }
+
+    private fun validateDownloadedApk(context: Context, apkFile: File) {
+        val info = if (Build.VERSION.SDK_INT >= 33) {
+            context.packageManager.getPackageArchiveInfo(
+                apkFile.absolutePath,
+                PackageManager.PackageInfoFlags.of(0L)
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageArchiveInfo(apkFile.absolutePath, 0)
+        } ?: throw IllegalStateException("İndirilen dosya geçerli bir APK değil")
+
+        val remoteCode = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+        if (info.packageName != context.packageName) {
+            throw IllegalStateException("APK paket adı beklenen uygulama ile eşleşmiyor")
+        }
+        if (remoteCode < getCurrentVersionCode(context)) {
+            throw IllegalStateException("İndirilen APK mevcut sürümden eski")
+        }
     }
 
     private fun handoffToKurulum(context: Context, apkFile: File): Boolean {

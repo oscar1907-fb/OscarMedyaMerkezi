@@ -34,20 +34,12 @@ object ShizukuUtils {
     fun launchInstaller(context: Context, apk: File): Boolean {
         val uri = InstallUtils.contentUri(context, apk)
         InstallUtils.grantToInstallers(context, uri)
-        val vending = InstallUtils.VENDING_PKG
 
         connect(context)
         val s = service
         if (s?.asBinder()?.pingBinder() == true) {
             try {
-                s.execCommand(
-                    "am start -a android.intent.action.INSTALL_PACKAGE --grant-read-uri-permission" +
-                        " -d $uri -t application/vnd.android.package-archive" +
-                        " --es android.intent.extra.INSTALLER_PACKAGE_NAME $vending" +
-                        " --ez android.intent.extra.NOT_UNKNOWN_SOURCE true" +
-                        " --es android.intent.extra.REFERRER_NAME android-app://$vending" +
-                        " --ei android.content.pm.extra.INSTALL_REASON 1"
-                )
+                s.execCommand(uri.toString())
                 return true
             } catch (e: Exception) {
                 Log.e(TAG, "UserService am start hata", e)
