@@ -17,7 +17,7 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
 
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
-<queries>
+    <queries>
         <package android:name="com.arac.medyamerkezi.kurulum" />
     </queries>
     <application
@@ -61,6 +61,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="com.google.android.gms.car.category.CATEGORY_PROJECTION" />
                 <category android:name="com.google.android.gms.car.category.CATEGORY_PROJECTION_OEM" />
+                <category android:name="com.google.android.gms.car.category.CATEGORY_PROJECTION_NAVIGATION" />
             </intent-filter>
         </service>
 
