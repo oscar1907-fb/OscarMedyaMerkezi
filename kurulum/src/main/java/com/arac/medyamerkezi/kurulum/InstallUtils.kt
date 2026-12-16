@@ -141,11 +141,6 @@ object InstallUtils {
         listOf("moe.shizuku.privileged.api", "moe.shizuku.manager", "rikka.shizuku", "moe.shizuku.manager.dev")
             .firstOrNull { isInstalled(context, it) }
 
-    fun looksRooted(): Boolean = listOf(
-        "/system/bin/su", "/system/xbin/su", "/sbin/su", "/su/bin/su",
-        "/data/adb/magisk/su", "/data/adb/ksu/bin/su", "/data/local/xbin/su", "/data/local/bin/su"
-    ).any { File(it).exists() } || (Build.TAGS?.contains("test-keys") == true)
-
     val isSamsung get() = Build.MANUFACTURER.equals("samsung", ignoreCase = true)
     val isXiaomi get() = Build.MANUFACTURER.lowercase().let { it.contains("xiaomi") || it.contains("redmi") || it.contains("poco") }
 }
