@@ -64,6 +64,9 @@ import android.widget.Toast
 import androidx.annotation.OptIn
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -234,7 +237,18 @@ class KokpitController(private val context: Context, private val rootView: View)
     private val btnGalAudio = rootView.findViewById(R.id.btnGalAudio) as Button
     private val btnGalImages = rootView.findViewById(R.id.btnGalImages) as Button
     private val btnGalRefresh = rootView.findViewById(R.id.btnGalRefresh) as Button
+    private val galleryToolbar = rootView.findViewById(R.id.galleryToolbar) as LinearLayout
+    private val galleryContentRow = rootView.findViewById(R.id.galleryContentRow) as LinearLayout
     private val listGalleryItems = rootView.findViewById(R.id.listGalleryItems) as ListView
+    private val editGallerySearch = rootView.findViewById(R.id.editGallerySearch) as EditText
+    private val btnGallerySearchKeyboard = rootView.findViewById(R.id.btnGallerySearchKeyboard) as Button
+    private val btnGalleryClearSearch = rootView.findViewById(R.id.btnGalleryClearSearch) as Button
+    private val txtGalleryCount = rootView.findViewById(R.id.txtGalleryCount) as TextView
+    private val galleryPreviewFrame = rootView.findViewById(R.id.galleryPreviewFrame) as FrameLayout
+    private val galleryFullscreenControls = rootView.findViewById(R.id.galleryFullscreenControls) as LinearLayout
+    private val btnGalleryEnterFullscreen = rootView.findViewById(R.id.btnGalleryEnterFullscreen) as Button
+    private val btnGalleryResize = rootView.findViewById(R.id.btnGalleryResize) as Button
+    private val btnGalleryExitFullscreen = rootView.findViewById(R.id.btnGalleryExitFullscreen) as Button
     private val galleryPlayerView = rootView.findViewById(R.id.galleryPlayerView) as PlayerView
     private val galleryImageView = rootView.findViewById(R.id.galleryImageView) as ImageView
 
@@ -439,6 +453,8 @@ class KokpitController(private val context: Context, private val rootView: View)
     private var galleryPlayer: ExoPlayer? = null
     private var customWebView: View? = null
     private var customWebCallback: WebChromeClient.CustomViewCallback? = null
+    private var webFullscreenSidebarWasVisible = false
+    private var webFullscreenTopBarWasVisible = false
     private var channelAdapter: ArrayAdapter<ProStreamEngine.StreamItem>? = null
     private var filmAdapter: ArrayAdapter<ProStreamEngine.StreamItem>? = null
     private var radioAdapter: ArrayAdapter<ProStreamEngine.StreamItem>? = null
@@ -524,6 +540,12 @@ class KokpitController(private val context: Context, private val rootView: View)
     private var webShowAddressBar = false
     private var hasUnreadAnnouncement = false
     private var currentGalleryType = "video"
+    private var isGalleryFullscreen = false
+    private var galleryResizeMode = 0
+    private var currentGalleryItem: MediaFileItem? = null
+    private val allGalleryFiles = mutableListOf<MediaFileItem>()
+    private var galleryLoadGeneration = 0
+    private var isReleased = false
     private var currentSettingsTab = 0
     private var selectedAdminPlan = "UNL1"
     private var isFullscreen = false
@@ -1111,12 +1133,18 @@ class KokpitController(private val context: Context, private val rootView: View)
                 if (customWebView != null) { callback?.onCustomViewHidden(); return }
                 customWebView = view
                 customWebCallback = callback
+                webFullscreenSidebarWasVisible = sidebarContainer.visibility == View.VISIBLE
+                webFullscreenTopBarWasVisible = workspaceTopBar.visibility == View.VISIBLE
                 carKeyboard.hide()
+                workspaceTopBar.visibility = View.GONE
+                topBarDivider.visibility = View.GONE
+                setWorkspaceSidebarVisible(false)
                 fullscreenWebContainer.removeAllViews()
                 fullscreenWebContainer.addView(
                     view,
                     FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
                 )
+                setSystemBarsHidden(true)
                 val exitBtn = Button(context).apply {
                     text = "✕ Tam Ekrandan Çık"
                     textSize = 12f; isAllCaps = false; setTextColor(0xFFFFFFFF.toInt())
@@ -1178,12 +1206,30 @@ class KokpitController(private val context: Context, private val rootView: View)
     }
 
     private fun exitWebFullscreen() {
-        if (customWebView != null) {
-            fullscreenWebContainer.removeAllViews()
-            fullscreenWebContainer.visibility = View.GONE
-            customWebCallback?.onCustomViewHidden()
-            customWebView = null
-            customWebCallback = null
+        if (customWebView == null) return
+        val callback = customWebCallback
+        customWebView = null
+        customWebCallback = null
+        fullscreenWebContainer.removeAllViews()
+        fullscreenWebContainer.visibility = View.GONE
+        if (webFullscreenTopBarWasVisible && !isWebImmersive) {
+            workspaceTopBar.visibility = View.VISIBLE
+            topBarDivider.visibility = View.VISIBLE
+        }
+        if (webFullscreenSidebarWasVisible && !isWebImmersive) setWorkspaceSidebarVisible(true)
+        setSystemBarsHidden(true)
+        callback?.onCustomViewHidden()
+    }
+
+    private fun setSystemBarsHidden(hidden: Boolean) {
+        val activity = context as? Activity ?: return
+        val controller = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+        if (hidden) {
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
         }
     }
 
@@ -1445,6 +1491,7 @@ class KokpitController(private val context: Context, private val rootView: View)
             else if (panelTv.visibility == View.VISIBLE) carKeyboard.showForEditText(editChannelSearch)
             else if (panelFilms.visibility == View.VISIBLE) carKeyboard.showForEditText(editFilmSearch)
             else if (panelRadio.visibility == View.VISIBLE) carKeyboard.showForEditText(editRadioSearch)
+            else if (panelGallery.visibility == View.VISIBLE) carKeyboard.showForEditText(editGallerySearch)
             else {
                 val focused = rootView.findFocus() as? EditText
                 if (focused != null) carKeyboard.showForEditText(focused) else carKeyboard.showForWebView(webView)
@@ -1557,7 +1604,19 @@ class KokpitController(private val context: Context, private val rootView: View)
         btnGalVideos.setOnClickListener { currentGalleryType = "video"; reloadGallery() }
         btnGalAudio.setOnClickListener { currentGalleryType = "audio"; reloadGallery() }
         btnGalImages.setOnClickListener { currentGalleryType = "image"; reloadGallery() }
-        btnGalRefresh.setOnClickListener { (context as? PhoneMainActivity)?.requestMediaPermissions(); reloadGallery() }
+        btnGalRefresh.setOnClickListener { requestGalleryData() }
+        btnGallerySearchKeyboard.setOnClickListener { carKeyboard.showForEditText(editGallerySearch) }
+        btnGalleryClearSearch.setOnClickListener { editGallerySearch.text.clear() }
+        editGallerySearch.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                filterGallery(s?.toString().orEmpty())
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+        btnGalleryExitFullscreen.setOnClickListener { setGalleryFullscreen(false) }
+        btnGalleryEnterFullscreen.setOnClickListener { setGalleryFullscreen(true) }
+        btnGalleryResize.setOnClickListener { cycleGalleryResizeMode() }
         listGalleryItems.setOnItemClickListener { _, _, pos, _ ->
             if (pos in galleryFiles.indices) playGalleryItem(galleryFiles[pos])
         }
@@ -1925,6 +1984,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     private fun handleGlobalBack() {
         carKeyboard.hide()
         if (fullscreenWebContainer.visibility == View.VISIBLE) { exitWebFullscreen(); return }
+        if (isGalleryFullscreen) { setGalleryFullscreen(false); return }
         if (isWebImmersive) { toggleWebImmersive(false); return }
         if (panelFilms.visibility == View.VISIBLE && filmPlayerContainer.visibility == View.VISIBLE) { closeFilmPlayer(); return }
         if (isFullscreen) { toggleTvFullscreen(false); return }
@@ -2012,7 +2072,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         syncVolumeUi()
         highlightSidebar(id)
 
-        val hideSidebarByDefault = id == "settings" || id == "tv" || id == "iptv" || id == "films" ||
+        val hideSidebarByDefault = id == "settings" || id == "tv" || id == "iptv" || id == "films" || id == "gallery" ||
             id == "radio" || id == "kokpit" || (allAppDefinitions[id]?.url?.isNotEmpty() == true)
         setWorkspaceSidebarVisible(!hideSidebarByDefault)
 
@@ -2443,6 +2503,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     fun onOrientationChanged() {
         applyHomeHeaderLayout()
         if (panelHomeGrid.visibility == View.VISIBLE) renderHomeGrid()
+        if (panelGallery.visibility == View.VISIBLE && !isGalleryFullscreen) applyGalleryResponsiveLayout()
     }
 
     private fun loadAppTilesOrder() {
@@ -3986,40 +4047,220 @@ class KokpitController(private val context: Context, private val rootView: View)
     // GALERİ, TAM EKRAN DOSTU WEB & SOL MENÜLÜ AYARLAR
     // =========================================================
     private fun showGalleryPanel() {
-        stopAllBackgroundMedia(); animateSmoothEntry(panelGallery); reloadGallery()
+        stopAllBackgroundMedia()
+        setWorkspaceSidebarVisible(false)
+        btnToggleSidebar.visibility = View.VISIBLE
+        isGalleryFullscreen = false
+        galleryToolbar.visibility = View.VISIBLE
+        galleryFullscreenControls.visibility = View.GONE
+        listGalleryItems.visibility = View.VISIBLE
+        panelGallery.post { applyGalleryResponsiveLayout() }
+        animateSmoothEntry(panelGallery)
+        requestGalleryData()
+    }
+
+    private fun requestGalleryData() {
+        val phoneActivity = context as? PhoneMainActivity
+        if (phoneActivity != null) {
+            val permissions = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                arrayOf(
+                    Manifest.permission.READ_MEDIA_VIDEO,
+                    Manifest.permission.READ_MEDIA_AUDIO,
+                    Manifest.permission.READ_MEDIA_IMAGES
+                )
+            } else {
+                arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+            }
+            if (permissions.any {
+                    ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+                }
+            ) {
+                txtGalleryCount.text = "Galeri izni bekleniyor…"
+                phoneActivity.requestMediaPermissions()
+                return
+            }
+        }
+        reloadGallery()
+    }
+
+    private fun applyGalleryResponsiveLayout() {
+        val widthDp = if (panelGallery.width > 0) {
+            (panelGallery.width / context.resources.displayMetrics.density).toInt()
+        } else {
+            context.resources.configuration.screenWidthDp
+        }
+        val compact = widthDp < 600
+        galleryContentRow.orientation = if (compact) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        listGalleryItems.layoutParams = if (compact) {
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(160)
+            ).apply { bottomMargin = dp(6) }
+        } else {
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.32f).apply {
+                rightMargin = dp(8)
+            }
+        }
+        galleryPreviewFrame.layoutParams = if (compact) {
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+        } else {
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.68f)
+        }
+    }
+
+    private fun setGalleryFullscreen(fullscreen: Boolean) {
+        isGalleryFullscreen = fullscreen
+        carKeyboard.hide()
+        galleryToolbar.visibility = if (fullscreen) View.GONE else View.VISIBLE
+        listGalleryItems.visibility = if (fullscreen) View.GONE else View.VISIBLE
+        btnGalleryEnterFullscreen.visibility = if (fullscreen) View.GONE else View.VISIBLE
+        galleryFullscreenControls.visibility = if (fullscreen) View.VISIBLE else View.GONE
+        if (fullscreen) {
+            workspaceTopBar.visibility = View.GONE
+            topBarDivider.visibility = View.GONE
+            setWorkspaceSidebarVisible(false)
+            btnToggleSidebar.visibility = View.GONE
+            panelGallery.setPadding(0, 0, 0, 0)
+            galleryContentRow.orientation = LinearLayout.VERTICAL
+            galleryContentRow.layoutParams = (galleryContentRow.layoutParams as LinearLayout.LayoutParams).apply {
+                height = 0
+                weight = 1f
+            }
+            galleryPreviewFrame.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.MATCH_PARENT
+            )
+        } else {
+            panelGallery.setPadding(dp(8), dp(8), dp(8), dp(8))
+            workspaceTopBar.visibility = View.VISIBLE
+            topBarDivider.visibility = View.VISIBLE
+            setWorkspaceSidebarVisible(false)
+            btnToggleSidebar.visibility = View.VISIBLE
+            galleryContentRow.layoutParams = (galleryContentRow.layoutParams as LinearLayout.LayoutParams).apply {
+                height = 0
+                weight = 1f
+            }
+            applyGalleryResponsiveLayout()
+        }
+        currentGalleryItem?.let(::applyGalleryResizeMode)
+    }
+
+    private fun cycleGalleryResizeMode() {
+        galleryResizeMode = (galleryResizeMode + 1) % 3
+        currentGalleryItem?.let(::applyGalleryResizeMode)
+    }
+
+    private fun applyGalleryResizeMode(item: MediaFileItem) {
+        val label = when (galleryResizeMode) {
+            1 -> if (item.type == "image") "Kırp" else "Yakınlaştır"
+            2 -> if (item.type == "image") "İçeride" else "Doldur"
+            else -> "Sığdır"
+        }
+        btnGalleryResize.text = label
+        if (item.type == "image") {
+            galleryImageView.scaleType = when (galleryResizeMode) {
+                1 -> ImageView.ScaleType.CENTER_CROP
+                2 -> ImageView.ScaleType.CENTER_INSIDE
+                else -> ImageView.ScaleType.FIT_CENTER
+            }
+        } else {
+            galleryPlayerView.resizeMode = when (galleryResizeMode) {
+                1 -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                2 -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+                else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+            }
+        }
     }
 
     fun reloadGallery() {
-        val pack = currentPack()
+        val type = currentGalleryType
+        val generation = ++galleryLoadGeneration
+        allGalleryFiles.clear()
         galleryFiles.clear()
-        val uri = when (currentGalleryType) {
-            "audio" -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-            "image" -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-            else -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-        }
-        val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME)
-        try {
-            context.contentResolver.query(uri, projection, null, null, "${MediaStore.MediaColumns.DATE_ADDED} DESC")?.use { cursor ->
-                val idCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
-                val nameCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
-                var count = 0
-                while (cursor.moveToNext() && count < 100) {
-                    galleryFiles.add(MediaFileItem(cursor.getString(nameCol) ?: "Medya", ContentUris.withAppendedId(uri, cursor.getLong(idCol)), currentGalleryType))
-                    count++
-                }
+        txtGalleryCount.text = "Yükleniyor…"
+        listGalleryItems.adapter = ArrayAdapter(
+            context,
+            android.R.layout.simple_list_item_1,
+            listOf("Medya dosyaları yükleniyor…")
+        )
+        Thread {
+            val loaded = mutableListOf<MediaFileItem>()
+            var failure: Exception? = null
+            val uri = when (type) {
+                "audio" -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+                "image" -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                else -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
             }
-        } catch (_: Exception) {}
+            val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME)
+            try {
+                context.contentResolver.query(
+                    uri,
+                    projection,
+                    null,
+                    null,
+                    "${MediaStore.MediaColumns.DATE_ADDED} DESC"
+                )?.use { cursor ->
+                    val idCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+                    val nameCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
+                    while (cursor.moveToNext()) {
+                        loaded.add(
+                            MediaFileItem(
+                                cursor.getString(nameCol) ?: "Medya",
+                                ContentUris.withAppendedId(uri, cursor.getLong(idCol)),
+                                type
+                            )
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                failure = e
+            }
+            mainHandler.post {
+                if (generation != galleryLoadGeneration || type != currentGalleryType || isReleased) return@post
+                failure?.let { error ->
+                    txtGalleryCount.text = "Okunamadı"
+                    Toast.makeText(context, "Galeri okunamadı: ${error.localizedMessage}", Toast.LENGTH_LONG).show()
+                }
+                allGalleryFiles.clear()
+                allGalleryFiles.addAll(loaded)
+                filterGallery(editGallerySearch.text.toString())
+            }
+        }.start()
 
+        val pack = currentPack()
         for ((b, t) in listOf(btnGalVideos to "video", btnGalAudio to "audio", btnGalImages to "image")) {
             if (t == currentGalleryType) {
                 b.background = ThemeEngine.accentButton3D(context, pack, 10f); b.setTextColor(0xFFFFFFFF.toInt())
             } else styleCardBtn(b, pack)
         }
+        styleInput(editGallerySearch, pack)
+        styleCardBtn(btnGallerySearchKeyboard, pack)
+        styleCardBtn(btnGalleryClearSearch, pack)
+        styleCardBtn(btnGalleryEnterFullscreen, pack)
+        styleCardBtn(btnGalleryResize, pack)
+        styleCardBtn(btnGalleryExitFullscreen, pack)
+        txtGalleryCount.setTextColor(pack.textSecondary)
+    }
 
-        val labels = if (galleryFiles.isEmpty()) listOf("Dosya yok veya izin gerekli") else galleryFiles.map { it.title }
+    private fun filterGallery(query: String) {
+        val cleanQuery = query.trim().lowercase(Locale.getDefault())
+        galleryFiles.clear()
+        galleryFiles.addAll(
+            if (cleanQuery.isEmpty()) allGalleryFiles
+            else allGalleryFiles.filter { it.title.lowercase(Locale.getDefault()).contains(cleanQuery) }
+        )
+        txtGalleryCount.text = if (cleanQuery.isEmpty()) {
+            "${galleryFiles.size} öğe"
+        } else {
+            "${galleryFiles.size} sonuç / ${allGalleryFiles.size}"
+        }
+        val labels = if (galleryFiles.isEmpty()) {
+            listOf(if (allGalleryFiles.isEmpty()) "Medya bulunamadı veya erişim izni yok" else "Aramayla eşleşen dosya yok")
+        } else galleryFiles.map { it.title }
         listGalleryItems.adapter = object : ArrayAdapter<String>(context, android.R.layout.simple_list_item_1, labels) {
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
                 val v = super.getView(position, convertView, parent) as TextView
+                val pack = currentPack()
                 v.setTextColor(pack.textPrimary)
                 v.background = ThemeEngine.roundedBox(context, pack.cardBg, pack.cardBorder, 8f)
                 return v
@@ -4028,9 +4269,12 @@ class KokpitController(private val context: Context, private val rootView: View)
     }
 
     private fun playGalleryItem(item: MediaFileItem) {
+        currentGalleryItem = item
+        applyGalleryResizeMode(item)
         if (item.type == "image") {
             galleryPlayer?.stop(); galleryPlayerView.visibility = View.GONE
-            galleryImageView.visibility = View.VISIBLE; galleryImageView.setImageURI(item.uri)
+            galleryImageView.visibility = View.VISIBLE
+            Glide.with(galleryImageView).load(item.uri).into(galleryImageView)
         } else {
             galleryImageView.visibility = View.GONE; galleryPlayerView.visibility = View.VISIBLE
             if (galleryPlayer == null) {
@@ -4039,6 +4283,7 @@ class KokpitController(private val context: Context, private val rootView: View)
             }
             galleryPlayer?.setMediaItem(MediaItem.fromUri(item.uri))
             galleryPlayer?.prepare(); galleryPlayer?.play()
+            galleryPlayerView.showController()
         }
     }
 
@@ -4303,6 +4548,8 @@ class KokpitController(private val context: Context, private val rootView: View)
     }
 
     fun release() {
+        isReleased = true
+        galleryLoadGeneration++
         mainHandler.removeCallbacks(tickerRunnable)
         mainHandler.removeCallbacks(restoreQualityRunnable)
         mainHandler.removeCallbacks(hideHudRunnable)

@@ -271,17 +271,30 @@
 
                 <!-- B. GALERİ PANELİ -->
                 <LinearLayout android:id="@+id/panelGallery" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="8dp" android:visibility="gone">
-                    <LinearLayout android:layout_width="match_parent" android:layout_height="38dp" android:orientation="horizontal" android:layout_marginBottom="8dp">
-                        <Button android:id="@+id/btnGalVideos" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="🎬 Videolar" android:textSize="11sp" android:textAllCaps="false" android:layout_marginRight="5dp" />
-                        <Button android:id="@+id/btnGalAudio" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="🎵 Müzikler" android:textSize="11sp" android:textAllCaps="false" android:layout_marginRight="5dp" />
-                        <Button android:id="@+id/btnGalImages" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="🖼 Resimler" android:textSize="11sp" android:textAllCaps="false" android:layout_marginRight="5dp" />
-                        <Button android:id="@+id/btnGalRefresh" android:layout_width="wrap_content" android:layout_height="match_parent" android:text="🔄 Yenile" android:textSize="11sp" android:textAllCaps="false" android:textColor="#FFFFFF" android:paddingLeft="10dp" android:paddingRight="10dp" />
+                    <LinearLayout android:id="@+id/galleryToolbar" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginBottom="8dp">
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="38dp" android:orientation="horizontal">
+                            <Button android:id="@+id/btnGalVideos" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="🎬 Videolar" android:textSize="11sp" android:textAllCaps="false" android:layout_marginRight="5dp" />
+                            <Button android:id="@+id/btnGalAudio" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="🎵 Müzikler" android:textSize="11sp" android:textAllCaps="false" android:layout_marginRight="5dp" />
+                            <Button android:id="@+id/btnGalImages" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="🖼 Resimler" android:textSize="11sp" android:textAllCaps="false" android:layout_marginRight="5dp" />
+                            <Button android:id="@+id/btnGalRefresh" android:layout_width="wrap_content" android:layout_height="match_parent" android:text="🔄 Yenile" android:textSize="11sp" android:textAllCaps="false" android:textColor="#FFFFFF" android:paddingLeft="10dp" android:paddingRight="10dp" />
+                        </LinearLayout>
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="40dp" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="6dp">
+                            <EditText android:id="@+id/editGallerySearch" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:hint="Video, resim veya dosya ara..." android:textSize="12sp" android:singleLine="true" android:inputType="text" android:paddingLeft="10dp" android:paddingRight="8dp" android:layout_marginRight="4dp" />
+                            <Button android:id="@+id/btnGallerySearchKeyboard" android:layout_width="38dp" android:layout_height="match_parent" android:text="⌨" android:textSize="13sp" android:padding="0dp" android:layout_marginRight="4dp" />
+                            <Button android:id="@+id/btnGalleryClearSearch" android:layout_width="38dp" android:layout_height="match_parent" android:text="✕" android:textSize="13sp" android:padding="0dp" />
+                            <TextView android:id="@+id/txtGalleryCount" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0 öğe" android:textSize="11sp" android:paddingLeft="8dp" />
+                        </LinearLayout>
                     </LinearLayout>
-                    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+                    <LinearLayout android:id="@+id/galleryContentRow" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
                         <ListView android:id="@+id/listGalleryItems" android:layout_width="210dp" android:layout_height="match_parent" android:divider="@android:color/transparent" android:dividerHeight="5dp" android:layout_marginRight="8dp" />
-                        <FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="#000000">
+                        <FrameLayout android:id="@+id/galleryPreviewFrame" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="#000000">
                             <androidx.media3.ui.PlayerView android:id="@+id/galleryPlayerView" android:layout_width="match_parent" android:layout_height="match_parent" />
                             <ImageView android:id="@+id/galleryImageView" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:visibility="gone" />
+                            <Button android:id="@+id/btnGalleryEnterFullscreen" android:layout_width="wrap_content" android:layout_height="36dp" android:layout_gravity="top|end" android:text="⛶ Tam ekran" android:textAllCaps="false" android:textSize="11sp" android:layout_margin="8dp" />
+                            <LinearLayout android:id="@+id/galleryFullscreenControls" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="top" android:orientation="horizontal" android:gravity="end" android:padding="8dp" android:visibility="gone">
+                                <Button android:id="@+id/btnGalleryResize" android:layout_width="wrap_content" android:layout_height="36dp" android:text="Sığdır" android:textAllCaps="false" android:textSize="11sp" android:layout_marginRight="5dp" />
+                                <Button android:id="@+id/btnGalleryExitFullscreen" android:layout_width="wrap_content" android:layout_height="36dp" android:text="✕ Listeye dön" android:textAllCaps="false" android:textSize="11sp" />
+                            </LinearLayout>
                         </FrameLayout>
                     </LinearLayout>
                 </LinearLayout>
