@@ -8,6 +8,7 @@ import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -16,6 +17,7 @@ import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import android.view.WindowManager
 import android.widget.FrameLayout
 import androidx.car.app.AppManager
@@ -62,9 +64,9 @@ class FullScreenCarActivityService : CarAppService() {
         private var touchDownTime = 0L
         private var touchX = 0f
         private var touchY = 0f
+        private var hasLastTouch = false
         private var lastTouchX = 0f
         private var lastTouchY = 0f
-        private var hasLastTouch = false
         private var dragStartTime = 0L
         private var lastScaleTap = 0L
 
@@ -77,7 +79,11 @@ class FullScreenCarActivityService : CarAppService() {
         }
 
         init {
-            carContext.getCarService(AppManager::class.java).setSurfaceCallback(this)
+            try {
+                carContext.getCarService(AppManager::class.java).setSurfaceCallback(this)
+            } catch (error: SecurityException) {
+                Log.e("AracMedya", "Android Auto yüzey erişim izni alınamadı.", error)
+            }
             lifecycle.addObserver(object : DefaultLifecycleObserver {
                 override fun onDestroy(owner: LifecycleOwner) {
                     release()
@@ -119,6 +125,7 @@ class FullScreenCarActivityService : CarAppService() {
                     presentation?.isShowing == true
                 ) {
                     display?.setSurface(surface)
+                    fitVisibleArea()
                     return
                 }
 
@@ -140,8 +147,16 @@ class FullScreenCarActivityService : CarAppService() {
 
                 val virtualDisplay = display
                     ?: throw IllegalStateException("Araç ekranı için sanal ekran oluşturulamadı.")
-                val dialog = Presentation(this@FullScreenCarActivityService, virtualDisplay.display)
+                val dialog = Presentation(
+                    this@FullScreenCarActivityService,
+                    virtualDisplay.display,
+                    androidx.appcompat.R.style.Theme_AppCompat_NoActionBar
+                )
+                try {
+                    dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+                } catch (_: Exception) {}
                 presentation = dialog
+
                 val frame = FrameLayout(dialog.context).apply {
                     setBackgroundColor(Color.BLACK)
                 }
@@ -164,6 +179,9 @@ class FullScreenCarActivityService : CarAppService() {
                     )
                 )
                 dialog.window?.apply {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        setDecorFitsSystemWindows(false)
+                    }
                     setBackgroundDrawable(ColorDrawable(Color.BLACK))
                     decorView.setPadding(0, 0, 0, 0)
                     setLayout(
@@ -181,6 +199,10 @@ class FullScreenCarActivityService : CarAppService() {
                 controller = KokpitController(dialog.context, root).also { it.setup() }
                 fitVisibleArea()
                 dialog.show()
+                dialog.window?.setLayout(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
             } catch (error: Exception) {
                 Log.e("AracMedya", "Tam ekran araç arayüzü başlatılamadı.", error)
                 release()
@@ -200,17 +222,12 @@ class FullScreenCarActivityService : CarAppService() {
         private fun fitVisibleArea() {
             val frame = contentFrame ?: return
             val area = visibleArea ?: return
-            if (width <= 0 || height <= 0) return
-            val left = area.left.coerceIn(0, width)
-            val top = area.top.coerceIn(0, height)
-            val right = area.right.coerceIn(left, width)
-            val bottom = area.bottom.coerceIn(top, height)
-            frame.setPadding(
-                left,
-                top,
-                width - right,
-                height - bottom
-            )
+            if (width <= 0 || height <= 0 || area.width() <= 0) return
+            val leftPad = area.left.coerceIn(0, width)
+            val rightPad = (width - area.right).coerceIn(0, width)
+            if (leftPad + rightPad >= width) return
+            frame.setPadding(leftPad, 0, rightPad, 0)
+            frame.requestLayout()
         }
 
         override fun onSurfaceDestroyed(surfaceContainer: SurfaceContainer) {
@@ -270,9 +287,6 @@ class FullScreenCarActivityService : CarAppService() {
             val now = SystemClock.uptimeMillis()
             if (now - lastScaleTap < 250) return
             lastScaleTap = now
-            lastTouchX = x
-            lastTouchY = y
-            hasLastTouch = true
             onClick(x, y)
         }
 
