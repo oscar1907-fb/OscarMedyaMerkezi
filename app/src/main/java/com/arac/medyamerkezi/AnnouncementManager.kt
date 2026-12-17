@@ -28,7 +28,7 @@ import java.net.URL
 object AnnouncementManager {
 
     private const val DUYURU_URL =
-        "https://bkmlojfiloyonetimi-gif.github.io/AracMedyaMerkezi/duyuru.json"
+        "https://bkmlojfiloyonetimi-gif.github.io/AracMedya-Yayin/duyuru.json"
     private val mainHandler = Handler(Looper.getMainLooper())
 
     data class Announcement(

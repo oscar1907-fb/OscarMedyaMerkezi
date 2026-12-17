@@ -91,12 +91,12 @@
 
   <script>
     const OWNER = "bkmlojfiloyonetimi-gif";
-    const REPO = "AracMedyaMerkezi";
-    const FILE_PATH = "docs/duyuru.json";
+    const REPO = "AracMedya-Yayin";
+    const FILE_PATH = "duyuru.json";
 
     const tokenEl = document.getElementById("ghToken");
-    tokenEl.value = localStorage.getItem("arac_gh_token") || "";
-    tokenEl.addEventListener("change", () => localStorage.setItem("arac_gh_token", tokenEl.value.trim()));
+    tokenEl.value = sessionStorage.getItem("arac_gh_token") || "";
+    tokenEl.addEventListener("change", () => sessionStorage.setItem("arac_gh_token", tokenEl.value.trim()));
 
     function showStatus(msg, isErr) {
       const box = document.getElementById("statusBox");
@@ -123,7 +123,7 @@
     async function publishAnnouncement() {
       const token = tokenEl.value.trim();
       if (!token) { showStatus("Lütfen GitHub Token girin.", true); return; }
-      localStorage.setItem("arac_gh_token", token);
+      sessionStorage.setItem("arac_gh_token", token);
 
       const payload = {
         id: "ann_" + Date.now(),

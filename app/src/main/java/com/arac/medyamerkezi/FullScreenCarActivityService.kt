@@ -62,6 +62,9 @@ class FullScreenCarActivityService : CarAppService() {
         private var touchDownTime = 0L
         private var touchX = 0f
         private var touchY = 0f
+        private var lastTouchX = 0f
+        private var lastTouchY = 0f
+        private var hasLastTouch = false
         private var dragStartTime = 0L
         private var lastScaleTap = 0L
 
@@ -197,12 +200,16 @@ class FullScreenCarActivityService : CarAppService() {
         private fun fitVisibleArea() {
             val frame = contentFrame ?: return
             val area = visibleArea ?: return
-            if (width <= 0 || area.width() <= 0 || width - area.width() <= width / 5) return
+            if (width <= 0 || height <= 0) return
+            val left = area.left.coerceIn(0, width)
+            val top = area.top.coerceIn(0, height)
+            val right = area.right.coerceIn(left, width)
+            val bottom = area.bottom.coerceIn(top, height)
             frame.setPadding(
-                area.left.coerceAtLeast(0),
-                0,
-                (width - area.right).coerceAtLeast(0),
-                0
+                left,
+                top,
+                width - right,
+                height - bottom
             )
         }
 
@@ -219,6 +226,9 @@ class FullScreenCarActivityService : CarAppService() {
             endDrag()
             touchX = x
             touchY = y
+            lastTouchX = x
+            lastTouchY = y
+            hasLastTouch = true
             touchDownTime = SystemClock.uptimeMillis()
             tapping = true
             dispatchTouch(MotionEvent.ACTION_DOWN, touchX, touchY, touchDownTime)
@@ -237,13 +247,16 @@ class FullScreenCarActivityService : CarAppService() {
             handler.removeCallbacks(dragEnd)
             if (!dragging) {
                 dragging = true
-                touchX = width / 2f
-                touchY = height / 2f
+                touchX = if (hasLastTouch) lastTouchX else width / 2f
+                touchY = if (hasLastTouch) lastTouchY else height / 2f
                 dragStartTime = SystemClock.uptimeMillis()
                 dispatchTouch(MotionEvent.ACTION_DOWN, touchX, touchY, dragStartTime)
             }
             touchX = (touchX - dx).coerceIn(0f, (width - 1).coerceAtLeast(0).toFloat())
             touchY = (touchY - dy).coerceIn(0f, (height - 1).coerceAtLeast(0).toFloat())
+            lastTouchX = touchX
+            lastTouchY = touchY
+            hasLastTouch = true
             dispatchTouch(MotionEvent.ACTION_MOVE, touchX, touchY, dragStartTime)
             handler.postDelayed(dragEnd, 250)
         }
@@ -257,6 +270,9 @@ class FullScreenCarActivityService : CarAppService() {
             val now = SystemClock.uptimeMillis()
             if (now - lastScaleTap < 250) return
             lastScaleTap = now
+            lastTouchX = x
+            lastTouchY = y
+            hasLastTouch = true
             onClick(x, y)
         }
 
