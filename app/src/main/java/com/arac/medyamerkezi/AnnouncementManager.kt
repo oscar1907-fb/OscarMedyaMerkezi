@@ -81,7 +81,7 @@ object AnnouncementManager {
                 }
                 val unread = hasUnread(context, ann.id)
                 onBadgeState?.invoke(unread)
-                if (manualOpen || unread) {
+                if (manualOpen || (isPhoneDevice && unread)) {
                     showCardDialog(context, ann, isPhoneDevice, onBadgeState)
                 }
             }
@@ -217,6 +217,6 @@ object AnnouncementManager {
         root.addView(titleTv)
         root.addView(scroll)
         root.addView(btnRow)
-        dlg.show()
+        dlg.showSafely(context)
     }
 }

@@ -7,6 +7,7 @@ import android.webkit.WebView
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import org.json.JSONObject
 
 class CarKeyboardView(private val context: Context) : LinearLayout(context) {
 
@@ -31,6 +32,8 @@ class CarKeyboardView(private val context: Context) : LinearLayout(context) {
 
     init {
         orientation = VERTICAL
+        isFocusable = false
+        isFocusableInTouchMode = false
         val pad = dp(6)
         setPadding(pad, pad, pad, pad)
         visibility = View.GONE
@@ -71,6 +74,8 @@ class CarKeyboardView(private val context: Context) : LinearLayout(context) {
             val rowLayout = LinearLayout(context).apply {
                 orientation = HORIZONTAL
                 gravity = Gravity.CENTER
+                isFocusable = false
+                isFocusableInTouchMode = false
                 layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(40)).apply {
                     bottomMargin = dp(4)
                 }
@@ -85,6 +90,8 @@ class CarKeyboardView(private val context: Context) : LinearLayout(context) {
                     text = label
                     textSize = 13f
                     isAllCaps = false
+                    isFocusable = false
+                    isFocusableInTouchMode = false
                     setPadding(0, 0, 0, 0)
                     setTextColor(currentTheme.textPrimary)
                     background = ThemeEngine.card3D(context, currentTheme, 8f, rawKey == "⇧" && isUpperCase)
@@ -102,6 +109,8 @@ class CarKeyboardView(private val context: Context) : LinearLayout(context) {
         // Alt Kontrol Satırı
         val bottomRow = LinearLayout(context).apply {
             orientation = HORIZONTAL
+            isFocusable = false
+            isFocusableInTouchMode = false
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(40))
         }
 
@@ -125,6 +134,8 @@ class CarKeyboardView(private val context: Context) : LinearLayout(context) {
             text = label
             textSize = 12f
             isAllCaps = false
+            isFocusable = false
+            isFocusableInTouchMode = false
             setPadding(0, 0, 0, 0)
             setTextColor(if (accent) 0xFFFFFFFF.toInt() else currentTheme.textPrimary)
             background = if (accent) {
@@ -161,19 +172,25 @@ class CarKeyboardView(private val context: Context) : LinearLayout(context) {
         }
         val wv = targetWebView
         if (wv != null) {
-            val escaped = txt.replace("\\", "\\\\").replace("'", "\\'")
+            val encodedText = JSONObject.quote(txt)
             val js = """
                 (function() {
                     var el = document.activeElement;
-                    if (!el || (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA')) {
-                        el = document.querySelector('input[type="search"], input[name="search_query"], input[name="q"], input[type="text"], textarea');
-                        if (el) el.focus();
-                    }
-                    if (el) {
+                    if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) {
                         var proto = el.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
-                        var setter = Object.getOwnPropertyDescriptor(proto, 'value').set;
-                        setter.call(el, (el.value || '') + '$escaped');
+                        var descriptor = Object.getOwnPropertyDescriptor(proto, 'value');
+                        if (!descriptor || !descriptor.set) return;
+                        var start = el.value.length;
+                        var end = start;
+                        try {
+                            if (typeof el.selectionStart === 'number') start = el.selectionStart;
+                            if (typeof el.selectionEnd === 'number') end = el.selectionEnd;
+                        } catch (_) {}
+                        descriptor.set.call(el, el.value.slice(0, start) + $encodedText + el.value.slice(end));
+                        var caret = start + $encodedText.length;
+                        try { if (el.setSelectionRange) el.setSelectionRange(caret, caret); } catch (_) {}
                         el.dispatchEvent(new Event('input', { bubbles: true }));
+                        el.dispatchEvent(new Event('change', { bubbles: true }));
                     }
                 })();
             """.trimIndent()
@@ -200,9 +217,19 @@ class CarKeyboardView(private val context: Context) : LinearLayout(context) {
                     var el = document.activeElement;
                     if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && el.value.length > 0) {
                         var proto = el.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
-                        var setter = Object.getOwnPropertyDescriptor(proto, 'value').set;
-                        setter.call(el, el.value.slice(0, -1));
+                        var descriptor = Object.getOwnPropertyDescriptor(proto, 'value');
+                        if (!descriptor || !descriptor.set) return;
+                        var start = el.value.length;
+                        var end = start;
+                        try {
+                            if (typeof el.selectionStart === 'number') start = el.selectionStart;
+                            if (typeof el.selectionEnd === 'number') end = el.selectionEnd;
+                        } catch (_) {}
+                        if (start === end && start > 0) start--;
+                        descriptor.set.call(el, el.value.slice(0, start) + el.value.slice(end));
+                        try { if (el.setSelectionRange) el.setSelectionRange(start, start); } catch (_) {}
                         el.dispatchEvent(new Event('input', { bubbles: true }));
+                        el.dispatchEvent(new Event('change', { bubbles: true }));
                     }
                 })();
             """.trimIndent()

@@ -127,7 +127,9 @@ object UpdateManager {
                     if (rel.versionCode > localCode) {
                         val msg = "🆕 Yeni sürüm hazır: ${rel.versionName} (Mevcut: v$localName)"
                         onStatusText?.invoke(msg)
-                        if (manualCheck || lastAutoPromptedVersion != rel.versionCode) {
+                        if (manualCheck) {
+                            showUpdateDialog(context, rel, isPhoneDevice)
+                        } else if (isPhoneDevice && lastAutoPromptedVersion != rel.versionCode) {
                             lastAutoPromptedVersion = rel.versionCode
                             showUpdateDialog(context, rel, isPhoneDevice)
                         }
@@ -213,7 +215,7 @@ object UpdateManager {
         } else {
             builder.setPositiveButton("Tamam", null)
         }
-        builder.show()
+        builder.showSafely(context)
     }
 
     private fun downloadAndInstallApk(context: Context, urlStr: String, fileName: String) {
@@ -236,7 +238,7 @@ object UpdateManager {
                     } catch (_: Exception) {}
                 }
                 .setNegativeButton("İptal", null)
-                .show()
+                .showSafely(context)
             return
         }
 
@@ -257,7 +259,7 @@ object UpdateManager {
             .setTitle("⬇ Güncelleme İndiriliyor")
             .setView(box)
             .setCancelable(false)
-            .show()
+            .showSafely(context) ?: return
 
         Thread {
             try {
