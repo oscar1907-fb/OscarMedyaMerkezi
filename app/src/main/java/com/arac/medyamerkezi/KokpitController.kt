@@ -749,7 +749,7 @@ class KokpitController(private val context: Context, private val rootView: View)
                 ActivityCompat.requestPermissions(
                     act,
                     arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-                    708
+                    709
                 )
             }
         }
@@ -765,6 +765,11 @@ class KokpitController(private val context: Context, private val rootView: View)
             btnNotificationsHome.text = "🔔"
             styleCardBtn(btnNotificationsHome, pack)
         }
+    }
+
+    fun refreshNotificationState() {
+        ensureNotificationPermissionAndSync()
+        updateNotificationButtonStyle()
     }
 
     // =========================================================
@@ -2044,6 +2049,10 @@ class KokpitController(private val context: Context, private val rootView: View)
         animateSmoothEntry(panelHomeGrid)
     }
 
+    fun goHomeSafe() {
+        if (!isReleased) showHomeGrid()
+    }
+
     private fun openSettingsWithTab(tabIndex: Int) {
         if (currentAppId != "settings") {
             navHistory.add(currentAppId)
@@ -2503,7 +2512,10 @@ class KokpitController(private val context: Context, private val rootView: View)
     fun onOrientationChanged() {
         applyHomeHeaderLayout()
         if (panelHomeGrid.visibility == View.VISIBLE) renderHomeGrid()
-        if (panelGallery.visibility == View.VISIBLE && !isGalleryFullscreen) applyGalleryResponsiveLayout()
+        if (panelGallery.visibility == View.VISIBLE) {
+            if (isGalleryFullscreen) currentGalleryItem?.let(::applyGalleryResizeMode)
+            else applyGalleryResponsiveLayout()
+        }
     }
 
     private fun loadAppTilesOrder() {
@@ -2724,6 +2736,8 @@ class KokpitController(private val context: Context, private val rootView: View)
             columns = 1
             cardHeightDp = ((heightDp - rowGapDp * (visList.size - 1)) / visList.size)
                 .coerceAtLeast(minimumTileHeight)
+        } else if (!bestMeetsMinimum) {
+            cardHeightDp = minimumTileHeight
         }
         val rows = (visList.size + columns - 1) / columns
         cardHeightDp = cardHeightDp.coerceAtMost(maximumTileHeight)

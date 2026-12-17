@@ -109,6 +109,13 @@ class PhoneMainActivity : AppCompatActivity() {
         if (requestCode == REQ_MEDIA_PERMS) {
             controller?.reloadGallery()
         }
+        if (requestCode == 709 &&
+            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+            grantResults.any { it == android.content.pm.PackageManager.PERMISSION_GRANTED }
+        ) {
+            BackgroundSyncWorker.triggerImmediateCheck(this)
+            controller?.refreshNotificationState()
+        }
     }
 
     override fun onDestroy() {
