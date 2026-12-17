@@ -29,7 +29,7 @@ class LicenseManager(private val context: Context) {
 
         // DİKKAT: Buraya yalnızca Code.gs içindeki yeni CLIENT_API_TOKEN değerini yaz.
         // ADMIN_SECRET ve SERVER_HMAC_SECRET kesinlikle APK içine yazılmaz!
-        private const val CLIENT_API_TOKEN = "BURAYA_CODE_GS_DEKI_CLIENT_API_TOKEN_YAZ"
+        private const val CLIENT_API_TOKEN = "791355"
 
         private const val TRIAL_DURATION_MS = 24L * 60L * 60L * 1000L // 24 Saat
         private const val OFFLINE_GRACE_MS = 72L * 60L * 60L * 1000L // 72 Saat çevrimdışı tolerans
