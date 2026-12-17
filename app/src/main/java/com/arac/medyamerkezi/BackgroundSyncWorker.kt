@@ -44,11 +44,11 @@ class BackgroundSyncWorker(
         private const val NOTIF_ID_UPDATE = 4102
 
         private const val DUYURU_API_URL =
-            "https://api.github.com/repos/bkmlojfiloyonetimi-gif/AracMedyaMerkezi/contents/docs/duyuru.json"
+            "https://api.github.com/repos/bkmlojfiloyonetimi-gif/AracMedya-Yayin/contents/duyuru.json"
         private const val DUYURU_RAW_URL =
-            "https://raw.githubusercontent.com/bkmlojfiloyonetimi-gif/AracMedyaMerkezi/main/docs/duyuru.json"
+            "https://raw.githubusercontent.com/bkmlojfiloyonetimi-gif/AracMedya-Yayin/main/duyuru.json"
         private const val RELEASE_API_URL =
-            "https://api.github.com/repos/bkmlojfiloyonetimi-gif/AracMedyaMerkezi/releases/latest"
+            "https://api.github.com/repos/bkmlojfiloyonetimi-gif/AracMedya-Yayin/releases/latest"
 
         fun canPostNotifications(context: Context): Boolean {
             if (Build.VERSION.SDK_INT >= 33 &&

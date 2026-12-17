@@ -26,7 +26,7 @@ class LicenseManager(private val context: Context) {
         private const val CLOUD_API_TOKEN = "BKM_ARAC_MEDYA_2026_CLOUD_9941"
         private const val TRIAL_DURATION_MS = 24L * 60L * 60L * 1000L // 24 Saat
         const val DEFAULT_REMOTE_CONFIG_URL =
-            "https://raw.githubusercontent.com/bkmlojfiloyonetimi-gif/AracMedyaMerkezi/main/remote_config.json"
+            "https://raw.githubusercontent.com/bkmlojfiloyonetimi-gif/AracMedya-Yayin/main/remote_config.json"
         const val DEFAULT_LICENSE_API_URL =
             "https://script.google.com/macros/s/AKfycby_9IjEmUpSUTvjEYwFG_wD14_Z2G-bCK35x7nj7P0Jdx6_9T-c2TYNIAUI6k8od_z7/exec"
 

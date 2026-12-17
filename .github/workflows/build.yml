@@ -7,6 +7,9 @@ on:
       - 'app/**'
       - 'kurulum/**'
       - 'gradle/**'
+      - 'docs/index.html'
+      - 'docs/duyuru.json'
+      - 'remote_config.json'
       - 'build.gradle*'
       - 'settings.gradle*'
       - '.github/workflows/**'
@@ -101,12 +104,37 @@ jobs:
           name: AracMedya-APK-Paketi
           path: dist/*.apk
 
-      - name: GitHub Release Yayınla
+      - name: Public yayın deposuna kullanıcı dosyalarını aktar
+        uses: actions/checkout@v4
+        with:
+          repository: bkmlojfiloyonetimi-gif/AracMedya-Yayin
+          token: ${{ secrets.PUBLIC_RELEASE_TOKEN }}
+          path: public-release
+
+      - name: Public site dosyalarını güncelle
+        env:
+          GH_TOKEN: ${{ secrets.PUBLIC_RELEASE_TOKEN }}
+        run: |
+          cp docs/index.html public-release/index.html
+          cp docs/duyuru.json public-release/duyuru.json
+          jq 'del(.adminEmails)' remote_config.json > public-release/remote_config.json
+          cd public-release
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add index.html duyuru.json remote_config.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Update public download site"
+            git push
+          fi
+
+      - name: Public GitHub Release yayınla
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
           name: Araç Medya v1.0.${{ github.run_number }}
           make_latest: true
+          repository: bkmlojfiloyonetimi-gif/AracMedya-Yayin
+          token: ${{ secrets.PUBLIC_RELEASE_TOKEN }}
           files: |
             dist/AracMedya-Kurulum.apk
             dist/AracMedya.apk

@@ -63,9 +63,9 @@ class UpdateInstallReceiver : BroadcastReceiver() {
 object UpdateManager {
 
     private const val RELEASE_API_URL =
-        "https://api.github.com/repos/bkmlojfiloyonetimi-gif/AracMedyaMerkezi/releases/latest"
+        "https://api.github.com/repos/bkmlojfiloyonetimi-gif/AracMedya-Yayin/releases/latest"
     private const val PORTAL_URL =
-        "https://bkmlojfiloyonetimi-gif.github.io/AracMedyaMerkezi/"
+        "https://bkmlojfiloyonetimi-gif.github.io/AracMedya-Yayin/"
     private const val KURULUM_PKG = "com.arac.medyamerkezi.yukleyici"
     private const val KURULUM_ACTIVITY = "com.arac.medyamerkezi.kurulum.MainActivity"
 
