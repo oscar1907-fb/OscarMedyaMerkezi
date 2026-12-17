@@ -2707,7 +2707,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         val heightDp = (availableHeightPx / density).toInt().coerceAtLeast(1)
         val (minimumTileWidth, minimumTileHeight, maximumTileHeight) = when (homeGridSizeMode) {
             "compact" -> Triple(58, 44, 82)
-            "comfortable" -> Triple(98, 68, 132)
+            "comfortable" -> Triple(112, 84, 156)
             else -> Triple(64, 50, 112)
         }
         val maxColumns = (widthDp / minimumTileWidth).coerceIn(1, if (isPortrait) 6 else 9)
@@ -2764,7 +2764,8 @@ class KokpitController(private val context: Context, private val rootView: View)
                     val tileTitle = cardView.findViewById(R.id.tileTitle) as TextView
 
                     tileIconImg.setImageDrawable(AppIcons.createIcon(context, tile.id))
-                    val iconSize = dp((cardHeightDp * 0.42f).toInt().coerceIn(20, 54))
+                    val maxIconSize = if (homeGridSizeMode == "comfortable") 68 else 54
+                    val iconSize = dp((cardHeightDp * 0.42f).toInt().coerceIn(20, maxIconSize))
                     tileIconImg.layoutParams = tileIconImg.layoutParams.apply {
                         width = iconSize
                         height = iconSize
@@ -2778,6 +2779,7 @@ class KokpitController(private val context: Context, private val rootView: View)
                     tileRoot.background = ThemeEngine.card3D(context, pack, 16f, selected)
                     tileTitle.setTextColor(if (selected) pack.accent else pack.textPrimary)
                     tileTitle.textSize = when {
+                        homeGridSizeMode == "comfortable" && cardHeightDp >= 120 -> 14f
                         cardHeightDp < 54 -> 9f
                         cardHeightDp < 70 -> 10f
                         cardHeightDp < 88 -> 11f
