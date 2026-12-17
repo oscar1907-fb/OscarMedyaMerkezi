@@ -235,6 +235,7 @@ class FullScreenCarActivityService : CarAppService() {
             handler.removeCallbacks(tapUp)
             tapping = false
             dragging = false
+            controller?.pauseMediaForSurfaceLoss()
             display?.setSurface(null)
         }
 
@@ -322,15 +323,27 @@ class FullScreenCarActivityService : CarAppService() {
             handler.removeCallbacksAndMessages(null)
             tapping = false
             dragging = false
-            controller?.release()
+            val oldController = controller
             controller = null
             contentRoot = null
             contentFrame = null
-            presentation?.dismiss()
+            val oldPresentation = presentation
             presentation = null
-            display?.setSurface(null)
-            display?.release()
+            val oldDisplay = display
             display = null
+            try {
+                oldController?.release()
+            } finally {
+                try {
+                    oldPresentation?.dismiss()
+                } finally {
+                    try {
+                        oldDisplay?.setSurface(null)
+                    } finally {
+                        oldDisplay?.release()
+                    }
+                }
+            }
         }
     }
 }

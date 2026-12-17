@@ -23,6 +23,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.provider.Settings
 import android.text.Editable
@@ -77,6 +78,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.bumptech.glide.Glide
+import com.bumptech.glide.load.engine.DiskCacheStrategy
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -556,6 +558,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     private var selectedSwapIndex = -1
     private var activeWebAppKey = ""
     private var authVerifiedLock = false
+    private var lastLicenseIndicatorsUpdateMs = -20_000L
 
     private var adminFilterStatus = "ALL"
     private var adminPageSize = 20
@@ -575,7 +578,11 @@ class KokpitController(private val context: Context, private val rootView: View)
             txtHomeClock.text = timeStr
             txtTvClock.text = timeStr
             txtRadioClock.text = timeStr
-            updateLicenseIndicators()
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastLicenseIndicatorsUpdateMs >= 20_000L) {
+                lastLicenseIndicatorsUpdateMs = now
+                updateLicenseIndicators()
+            }
             mainHandler.postDelayed(this, 1000)
         }
     }
@@ -1280,7 +1287,7 @@ class KokpitController(private val context: Context, private val rootView: View)
                 Toast.makeText(context, "$label kayıtlı bilgileri silindi.", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("İptal", null)
-            .show()
+            .showSafely(context)
     }
 
     private fun scheduleAutoFillCredentials(appKey: String) {
@@ -1835,7 +1842,13 @@ class KokpitController(private val context: Context, private val rootView: View)
                 editLicenseKey, editAdminTargetEmail, editAdminNote, editAdminSearch,
                 editGlobalAppName, editRemoteSyncUrl, editKokpitUrl, editGateLicKey
             )
-            for (et in autoKbFields) et.setOnClickListener { carKeyboard.showForEditText(et) }
+            for (et in autoKbFields) {
+                et.showSoftInputOnFocus = false
+                et.setOnClickListener { carKeyboard.showForEditText(et) }
+                et.onFocusChangeListener = View.OnFocusChangeListener { view, hasFocus ->
+                    if (hasFocus) carKeyboard.showForEditText(view as EditText)
+                }
+            }
         }
     }
 
@@ -2031,6 +2044,15 @@ class KokpitController(private val context: Context, private val rootView: View)
         panelTv.visibility = View.GONE; panelFilms.visibility = View.GONE; panelRadio.visibility = View.GONE
         panelGallery.visibility = View.GONE; panelMirror.visibility = View.GONE
         panelWeb.visibility = View.GONE; panelSettings.visibility = View.GONE
+    }
+
+    fun pauseMediaForSurfaceLoss() {
+        exoPlayer?.pause()
+        filmPlayer?.pause()
+        radioPlayer?.pause()
+        galleryPlayer?.pause()
+        radioWaveView.setPlaying(false)
+        carMediaSession?.setInactive()
     }
 
     private fun animateSmoothEntry(target: View) {
@@ -2909,7 +2931,7 @@ class KokpitController(private val context: Context, private val rootView: View)
                 btnFilmCategory.text = if (selectedFilmCategory == "ALL") "🎬 Tüm Türler ▾" else "🎬 $selectedFilmCategory ▾"
                 filterFilms(editFilmSearch.text.toString())
             }
-            .show()
+            .showSafely(context)
     }
 
     private fun filterFilms(query: String) {
@@ -2939,8 +2961,17 @@ class KokpitController(private val context: Context, private val rootView: View)
                     txtGroup.text = item.group
                     txtBadge.text = if (item.group.isNotEmpty()) item.group.take(10) else "HD"
 
+                    Glide.with(imgPoster).clear(imgPoster)
+                    imgPoster.setImageDrawable(AppIcons.createIcon(context, "films"))
                     if (item.logo.isNotEmpty()) {
-                        try { Glide.with(context.applicationContext).load(item.logo).into(imgPoster) }
+                        try {
+                            Glide.with(imgPoster)
+                                .load(item.logo)
+                                .override(240, 360)
+                                .dontAnimate()
+                                .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
+                                .into(imgPoster)
+                        }
                         catch (_: Throwable) { imgPoster.setImageDrawable(AppIcons.createIcon(context, "films")) }
                     } else {
                         imgPoster.setImageDrawable(AppIcons.createIcon(context, "films"))
@@ -3089,7 +3120,7 @@ class KokpitController(private val context: Context, private val rootView: View)
                 btnRadioCategory.text = "${items[which]} ▾"
                 filterRadios(editRadioSearch.text.toString())
             }
-            .show()
+            .showSafely(context)
     }
 
     private fun filterRadios(query: String) {
@@ -3141,10 +3172,19 @@ class KokpitController(private val context: Context, private val rootView: View)
                         liveDot.visibility = View.GONE
                     }
 
+                    Glide.with(imgLogo).clear(imgLogo)
+                    imgLogo.setImageDrawable(null)
                     if (item.logo.isNotEmpty()) {
                         imgLogo.visibility = View.VISIBLE
                         txtCenter.visibility = View.GONE
-                        try { Glide.with(context.applicationContext).load(item.logo).into(imgLogo) }
+                        try {
+                            Glide.with(imgLogo)
+                                .load(item.logo)
+                                .override(128, 128)
+                                .dontAnimate()
+                                .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
+                                .into(imgLogo)
+                        }
                         catch (_: Throwable) { imgLogo.visibility = View.GONE; txtCenter.visibility = View.VISIBLE }
                     } else {
                         imgLogo.visibility = View.GONE
@@ -3389,7 +3429,7 @@ class KokpitController(private val context: Context, private val rootView: View)
                 .setMessage("IPTV Oynatıcı yalnızca Sunucu + Kullanıcı Adı + Şifre ile eklediğiniz Xtream IPTV aboneliklerinizi oynatır (Canlı TV'den ayrıdır).\n\nŞimdi bir Xtream IPTV hesabı eklemek ister misiniz?")
                 .setPositiveButton("Xtream Hesabı Ekle") { _, _ -> openSettingsWithTab(1) }
                 .setNegativeButton("Daha Sonra", null)
-                .show()
+                .showSafely(context)
             return
         }
 
@@ -3544,7 +3584,7 @@ class KokpitController(private val context: Context, private val rootView: View)
                 btnCategoryFilter.text = if (selectedCategory == "ALL") "Tüm kanallar ▾" else "$selectedCategory ▾"
                 filterChannels(editChannelSearch.text.toString(), preserveScroll = false)
             }
-            .show()
+            .showSafely(context)
     }
 
     private fun parseFavoriteList(jsonStr: String?, target: MutableList<ProStreamEngine.StreamItem>) {
@@ -3777,7 +3817,7 @@ class KokpitController(private val context: Context, private val rootView: View)
                             Toast.makeText(context, "${item.name} silindi.", Toast.LENGTH_SHORT).show()
                         }
                         .setNegativeButton("İptal", null)
-                        .show()
+                        .showSafely(context)
                 }
             }
             row.addView(tv); row.addView(playBtn); row.addView(delBtn)
@@ -3816,7 +3856,7 @@ class KokpitController(private val context: Context, private val rootView: View)
                             Toast.makeText(context, "${item.name} silindi.", Toast.LENGTH_SHORT).show()
                         }
                         .setNegativeButton("İptal", null)
-                        .show()
+                        .showSafely(context)
                 }
             }
             row.addView(tv); row.addView(delBtn)
@@ -4032,7 +4072,16 @@ class KokpitController(private val context: Context, private val rootView: View)
                     if (item.logo.isNotEmpty()) {
                         imgLogo.visibility = View.VISIBLE; txtBadge.visibility = View.GONE
                         imgLogo.background = ThemeEngine.roundedBox(context, pack.inputBg, pack.cardBorder, 8f)
-                        try { Glide.with(context.applicationContext).load(item.logo).into(imgLogo) }
+                        Glide.with(imgLogo).clear(imgLogo)
+                        imgLogo.setImageDrawable(null)
+                        try {
+                            Glide.with(imgLogo)
+                                .load(item.logo)
+                                .override(128, 128)
+                                .dontAnimate()
+                                .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
+                                .into(imgLogo)
+                        }
                         catch (_: Throwable) { imgLogo.visibility = View.GONE; txtBadge.visibility = View.VISIBLE }
                     } else {
                         imgLogo.visibility = View.GONE; txtBadge.visibility = View.VISIBLE
@@ -4530,7 +4579,7 @@ class KokpitController(private val context: Context, private val rootView: View)
                             Toast.makeText(context, "Lisans iptal edildi ve kara listeye alındı.", Toast.LENGTH_SHORT).show()
                         }
                         .setNegativeButton("Vazgeç", null)
-                        .show()
+                        .showSafely(context)
                 }
             }
             val delBtn = Button(context).apply {
@@ -4549,7 +4598,7 @@ class KokpitController(private val context: Context, private val rootView: View)
                             Toast.makeText(context, "Lisans silindi, kullanıcı erişimi kesildi ve anahtar engellendi.", Toast.LENGTH_LONG).show()
                         }
                         .setNegativeButton("İptal", null)
-                        .show()
+                        .showSafely(context)
                 }
             }
 
