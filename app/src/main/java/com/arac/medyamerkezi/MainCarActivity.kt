@@ -32,7 +32,15 @@ class MainCarActivity : CarActivity() {
     override fun onResume() {
         super.onResume()
         applyCarFullscreenUi()
-        uiHandler.postDelayed({ applyCarFullscreenUi() }, 350)
+        uiHandler.postDelayed({
+            applyCarFullscreenUi()
+            controller?.resumeMediaAfterSurfaceRestored()
+        }, 350)
+    }
+
+    override fun onPause() {
+        controller?.pauseMediaForSurfaceLoss()
+        super.onPause()
     }
 
     @Suppress("DEPRECATION")

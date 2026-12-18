@@ -126,7 +126,24 @@ class FullScreenCarActivityService : CarAppService() {
                 ) {
                     display?.setSurface(surface)
                     fitVisibleArea()
+                    handler.post { controller?.resumeMediaAfterSurfaceRestored() }
                     return
+                }
+
+                if (display != null && presentation?.isShowing == true && controller != null) {
+                    try {
+                        display?.resize(surfaceWidth, surfaceHeight, surfaceDpi)
+                        display?.setSurface(surface)
+                        width = surfaceWidth
+                        height = surfaceHeight
+                        dpi = surfaceDpi
+                        fitVisibleArea()
+                        controller?.onOrientationChanged()
+                        handler.post { controller?.resumeMediaAfterSurfaceRestored() }
+                        return
+                    } catch (error: Exception) {
+                        Log.w("AracMedya", "Araç ekranı boyutu güncellenemedi; arayüz yeniden oluşturulacak.", error)
+                    }
                 }
 
                 release()
@@ -203,6 +220,7 @@ class FullScreenCarActivityService : CarAppService() {
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT
                 )
+                controller?.resumeMediaAfterSurfaceRestored()
             } catch (error: Exception) {
                 Log.e("AracMedya", "Tam ekran araç arayüzü başlatılamadı.", error)
                 release()

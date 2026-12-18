@@ -526,6 +526,11 @@ class KokpitController(private val context: Context, private val rootView: View)
     private var currentPlayingChannel: ProStreamEngine.StreamItem? = null
     private var prevPlayingChannel: ProStreamEngine.StreamItem? = null
     private var currentChannelIndex = -1
+    private var resumeTvAfterNavigation = false
+    private var resumeTvAfterSurfaceLoss = false
+    private var resumeFilmAfterSurfaceLoss = false
+    private var resumeRadioAfterSurfaceLoss = false
+    private var resumeGalleryAfterSurfaceLoss = false
     private var currentPlaylistIndex = 0
     private var selectedCategory = "ALL"
     private var selectedMaxQuality = 0
@@ -986,7 +991,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     }
 
     private fun performFullLogout() {
-        stopAllBackgroundMedia()
+        stopAllBackgroundMedia(clearTvPlayback = true)
         wipeWebViewSessionCompletely()
         licenseManager.logout()
         getGlobalPrefs().edit().remove("last_webview_email").apply()
@@ -1018,7 +1023,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     }
 
     private fun showAuthGate(isLockMode: Boolean) {
-        stopAllBackgroundMedia()
+        stopAllBackgroundMedia(clearTvPlayback = true)
         panelHomeGrid.visibility = View.GONE
         panelWorkspace.visibility = View.GONE
         panelAuthGate.visibility = View.VISIBLE
@@ -2007,7 +2012,13 @@ class KokpitController(private val context: Context, private val rootView: View)
         if (panelFilms.visibility == View.VISIBLE && filmPlayerContainer.visibility == View.VISIBLE) { closeFilmPlayer(); return }
         if (isFullscreen) { toggleTvFullscreen(false); return }
         if (panelWeb.visibility == View.VISIBLE && webView.canGoBack()) { webView.goBack(); return }
-        showHomeGrid()
+        if (navHistory.isNotEmpty()) {
+            val previousApp = navHistory.removeAt(navHistory.lastIndex)
+            if (previousApp == "home") showHomeGrid(preserveTvPlayback = true)
+            else openAppById(previousApp, recordHistory = false)
+            return
+        }
+        showHomeGrid(preserveTvPlayback = true)
     }
 
     private fun closeApplicationCleanly() {
@@ -2022,12 +2033,28 @@ class KokpitController(private val context: Context, private val rootView: View)
     // =========================================================
     // EKRAN GEÇİŞLERİ
     // =========================================================
-    private fun stopAllBackgroundMedia() {
+    private fun stopAllBackgroundMedia(clearTvPlayback: Boolean = false) {
         exitWebFullscreen(); toggleTvFullscreen(false); toggleWebImmersive(false); carKeyboard.hide()
         if (filmPlayerContainer.visibility == View.VISIBLE) closeFilmPlayer()
         mainHandler.removeCallbacks(restoreQualityRunnable)
         mainHandler.removeCallbacks(hideHudRunnable)
-        exoPlayer?.stop(); exoPlayer?.clearMediaItems()
+        if (clearTvPlayback) {
+            exoPlayer?.stop()
+            exoPlayer?.clearMediaItems()
+            currentPlayingChannel = null
+            currentChannelIndex = -1
+            resumeTvAfterNavigation = false
+            resumeTvAfterSurfaceLoss = false
+            resumeFilmAfterSurfaceLoss = false
+            resumeRadioAfterSurfaceLoss = false
+            resumeGalleryAfterSurfaceLoss = false
+        } else {
+            resumeTvAfterNavigation = resumeTvAfterNavigation || exoPlayer?.playWhenReady == true
+            exoPlayer?.pause()
+        }
+        resumeFilmAfterSurfaceLoss = false
+        resumeRadioAfterSurfaceLoss = false
+        resumeGalleryAfterSurfaceLoss = false
         filmPlayer?.stop(); filmPlayer?.clearMediaItems()
         radioPlayer?.stop(); radioPlayer?.clearMediaItems()
         radioWaveView.setPlaying(false)
@@ -2047,6 +2074,10 @@ class KokpitController(private val context: Context, private val rootView: View)
     }
 
     fun pauseMediaForSurfaceLoss() {
+        resumeTvAfterSurfaceLoss = resumeTvAfterSurfaceLoss || exoPlayer?.playWhenReady == true
+        resumeFilmAfterSurfaceLoss = resumeFilmAfterSurfaceLoss || filmPlayer?.playWhenReady == true
+        resumeRadioAfterSurfaceLoss = resumeRadioAfterSurfaceLoss || radioPlayer?.playWhenReady == true
+        resumeGalleryAfterSurfaceLoss = resumeGalleryAfterSurfaceLoss || galleryPlayer?.playWhenReady == true
         exoPlayer?.pause()
         filmPlayer?.pause()
         radioPlayer?.pause()
@@ -2055,16 +2086,41 @@ class KokpitController(private val context: Context, private val rootView: View)
         carMediaSession?.setInactive()
     }
 
+    fun resumeMediaAfterSurfaceRestored() {
+        if (panelTv.visibility == View.VISIBLE && resumeTvAfterSurfaceLoss) {
+            exoPlayer?.play()
+            currentPlayingChannel?.let {
+                val prefix = if (isIptvActiveMode) "IPTV" else "Canlı TV"
+                carMediaSession?.updatePlayback(true, it.name, "$prefix • ${it.group}")
+            }
+            resumeTvAfterSurfaceLoss = false
+        }
+        if (panelFilms.visibility == View.VISIBLE && filmPlayerContainer.visibility == View.VISIBLE && resumeFilmAfterSurfaceLoss) {
+            filmPlayer?.play()
+            currentFilmItem?.let { carMediaSession?.updatePlayback(true, it.name, "Sinema • ${it.group}") }
+            resumeFilmAfterSurfaceLoss = false
+        }
+        if (panelRadio.visibility == View.VISIBLE && resumeRadioAfterSurfaceLoss) {
+            radioPlayer?.play()
+            radioWaveView.setPlaying(true)
+            currentRadioItem?.let { carMediaSession?.updatePlayback(true, it.name, "Radyo • ${it.group}") }
+            resumeRadioAfterSurfaceLoss = false
+        }
+        if (panelGallery.visibility == View.VISIBLE && resumeGalleryAfterSurfaceLoss) {
+            galleryPlayer?.play()
+            resumeGalleryAfterSurfaceLoss = false
+        }
+    }
+
     private fun animateSmoothEntry(target: View) {
         target.alpha = 0f; target.scaleX = 0.97f; target.scaleY = 0.97f
         target.visibility = View.VISIBLE
         target.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(200).start()
     }
 
-    private fun showHomeGrid() {
-        stopAllBackgroundMedia()
+    private fun showHomeGrid(preserveTvPlayback: Boolean = false) {
+        stopAllBackgroundMedia(clearTvPlayback = !preserveTvPlayback)
         currentAppId = "home"
-        currentPlayingChannel = null
         navHistory.clear()
         panelWorkspace.visibility = View.GONE
         renderHomeGrid()
@@ -3401,7 +3457,18 @@ class KokpitController(private val context: Context, private val rootView: View)
     }
 
     private fun showTvPanel(isIptvMode: Boolean) {
+        val canKeepTvPlayback =
+            currentPlayingChannel != null &&
+                isIptvActiveMode == isIptvMode &&
+                (exoPlayer?.mediaItemCount ?: 0) > 0
         stopAllBackgroundMedia()
+        if (!canKeepTvPlayback) {
+            exoPlayer?.stop()
+            exoPlayer?.clearMediaItems()
+            currentPlayingChannel = null
+            currentChannelIndex = -1
+            resumeTvAfterNavigation = false
+        }
         isIptvActiveMode = isIptvMode
         setWorkspaceSidebarVisible(false)
         animateSmoothEntry(panelTv)
@@ -3414,8 +3481,6 @@ class KokpitController(private val context: Context, private val rootView: View)
 
         allChannels.clear()
         filteredChannels.clear()
-        currentPlayingChannel = null
-        currentChannelIndex = -1
         updateCurrentFavButton()
 
         val sourceList = activePlaylists()
@@ -3451,6 +3516,16 @@ class KokpitController(private val context: Context, private val rootView: View)
 
         if (tvStartFullscreen) {
             toggleTvFullscreen(true)
+        }
+        if (canKeepTvPlayback && resumeTvAfterNavigation) {
+            exoPlayer?.play()
+            mainHandler.removeCallbacks(restoreQualityRunnable)
+            mainHandler.postDelayed(restoreQualityRunnable, 2500)
+            currentPlayingChannel?.let {
+                val prefix = if (isIptvActiveMode) "IPTV" else "Canlı TV"
+                carMediaSession?.updatePlayback(true, it.name, "$prefix • ${it.group}")
+            }
+            resumeTvAfterNavigation = false
         }
     }
 
@@ -3968,7 +4043,9 @@ class KokpitController(private val context: Context, private val rootView: View)
             val single = listOf(ProStreamEngine.StreamItem(pl.name, pl.url, pl.name, "Doğrudan Yayın"))
             allChannels.clear(); allChannels.addAll(single)
             filterChannels(editChannelSearch.text.toString(), preserveScroll = false)
-            playChannelAt(0)
+            if (currentPlayingChannel?.url != single[0].url || (exoPlayer?.mediaItemCount ?: 0) == 0) {
+                playChannelAt(0)
+            }
             return
         }
         txtNowPlaying.text = "⏳ ${pl.name} yükleniyor..."
@@ -3994,7 +4071,9 @@ class KokpitController(private val context: Context, private val rootView: View)
                         if (isIptvActiveMode != modeAtStart || currentPlaylistIndex != index) return@post
                         allChannels.clear(); allChannels.addAll(one)
                         filterChannels(editChannelSearch.text.toString(), preserveScroll = false)
-                        playChannelAt(0)
+                        if (currentPlayingChannel?.url != one[0].url || (exoPlayer?.mediaItemCount ?: 0) == 0) {
+                            playChannelAt(0)
+                        }
                     }
                     return@Thread
                 }
@@ -4618,7 +4697,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         mainHandler.removeCallbacks(tickerRunnable)
         mainHandler.removeCallbacks(restoreQualityRunnable)
         mainHandler.removeCallbacks(hideHudRunnable)
-        stopAllBackgroundMedia()
+        stopAllBackgroundMedia(clearTvPlayback = true)
         carMediaSession?.release(); carMediaSession = null
         exoPlayer?.release(); exoPlayer = null
         filmPlayer?.release(); filmPlayer = null

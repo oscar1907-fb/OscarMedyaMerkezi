@@ -44,6 +44,16 @@ class PhoneMainActivity : AppCompatActivity() {
         if (hasFocus) hideSystemBars()
     }
 
+    override fun onPause() {
+        controller?.pauseMediaForSurfaceLoss()
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        controller?.resumeMediaAfterSurfaceRestored()
+    }
+
     private fun hideSystemBars() {
         val insetsController = WindowCompat.getInsetsController(window, window.decorView)
         insetsController.hide(WindowInsetsCompat.Type.systemBars())
