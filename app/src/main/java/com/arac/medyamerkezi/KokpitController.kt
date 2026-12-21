@@ -98,7 +98,18 @@ class KokpitController(private val context: Context, private val rootView: View)
         val episode: Int,
         val label: String
     )
-    private data class SeriesShow(val title: String, val poster: String, val episodes: List<SeriesEpisode>)
+    private data class SeriesShow(
+        val title: String,
+        val poster: String,
+        val group: String,
+        val episodes: List<SeriesEpisode>
+    )
+    private sealed class SeriesBrowserEntry {
+        data class ShowFolder(val show: SeriesShow) : SeriesBrowserEntry()
+        data class SeasonFolder(val season: Int, val episodes: List<SeriesEpisode>) : SeriesBrowserEntry()
+        data class EpisodeItem(val episode: SeriesEpisode) : SeriesBrowserEntry()
+    }
+    private enum class SeriesBrowseLevel { SHOWS, SEASONS, EPISODES }
 
     private val isPhoneDevice: Boolean = context is PhoneMainActivity
     private val licenseManager = LicenseManager(context)
@@ -221,6 +232,8 @@ class KokpitController(private val context: Context, private val rootView: View)
     private val editSeriesSearch = rootView.findViewById(R.id.editSeriesSearch) as EditText
     private val btnSeriesSearchKb = rootView.findViewById(R.id.btnSeriesSearchKb) as Button
     private val btnSeriesRefresh = rootView.findViewById(R.id.btnSeriesRefresh) as Button
+    private val btnSeriesBack = rootView.findViewById(R.id.btnSeriesBack) as Button
+    private val btnSeriesCategory = rootView.findViewById(R.id.btnSeriesCategory) as Button
     private val txtSeriesStatus = rootView.findViewById(R.id.txtSeriesStatus) as TextView
     private val gridSeries = rootView.findViewById(R.id.gridSeries) as GridView
 
@@ -476,7 +489,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     private var channelAdapter: ArrayAdapter<ProStreamEngine.StreamItem>? = null
     private var filmAdapter: ArrayAdapter<ProStreamEngine.StreamItem>? = null
     private var radioAdapter: ArrayAdapter<ProStreamEngine.StreamItem>? = null
-    private var seriesAdapter: ArrayAdapter<SeriesShow>? = null
+    private var seriesAdapter: ArrayAdapter<SeriesBrowserEntry>? = null
 
     private val playlists = mutableListOf<PlaylistItem>()
     private val xtreamPlaylists = mutableListOf<PlaylistItem>()
@@ -488,7 +501,11 @@ class KokpitController(private val context: Context, private val rootView: View)
     private val allFilms = mutableListOf<ProStreamEngine.StreamItem>()
     private val filteredFilms = mutableListOf<ProStreamEngine.StreamItem>()
     private val allSeriesShows = mutableListOf<SeriesShow>()
-    private val seriesAdapterFiltered = mutableListOf<SeriesShow>()
+    private val seriesAdapterItems = mutableListOf<SeriesBrowserEntry>()
+    private var seriesBrowseLevel = SeriesBrowseLevel.SHOWS
+    private var selectedSeriesShow: SeriesShow? = null
+    private var selectedSeriesSeason: Int? = null
+    private var selectedSeriesCategory = "ALL"
     private val sharedMediaSources = mutableListOf<SharedMediaSource>()
     private var sharedCatalogLoadError: String? = null
     private var selectedFilmCategory = "ALL"
@@ -1641,7 +1658,15 @@ class KokpitController(private val context: Context, private val rootView: View)
         }
 
         btnSeriesSearchKb.setOnClickListener { carKeyboard.showForEditText(editSeriesSearch) }
-        btnSeriesRefresh.setOnClickListener { refreshSharedMediaCatalog(forceLists = true) }
+        btnSeriesRefresh.setOnClickListener {
+            seriesBrowseLevel = SeriesBrowseLevel.SHOWS
+            selectedSeriesShow = null
+            selectedSeriesSeason = null
+            renderSeriesGrid(editSeriesSearch.text.toString())
+            refreshSharedMediaCatalog(forceLists = true)
+        }
+        btnSeriesBack.setOnClickListener { navigateBackSeriesFolder() }
+        btnSeriesCategory.setOnClickListener { showSeriesCategoryPicker() }
         editSeriesSearch.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
@@ -1650,7 +1675,7 @@ class KokpitController(private val context: Context, private val rootView: View)
             override fun afterTextChanged(s: Editable?) {}
         })
         gridSeries.setOnItemClickListener { _, _, pos, _ ->
-            if (pos in seriesAdapterFiltered.indices) showSeriesSeasonPicker(seriesAdapterFiltered[pos])
+            seriesAdapterItems.getOrNull(pos)?.let(::openSeriesEntry)
         }
 
         btnRadioSearchKb.setOnClickListener { carKeyboard.showForEditText(editRadioSearch) }
@@ -2087,6 +2112,10 @@ class KokpitController(private val context: Context, private val rootView: View)
         if ((panelFilms.visibility == View.VISIBLE || panelSeries.visibility == View.VISIBLE) &&
             filmPlayerContainer.visibility == View.VISIBLE
         ) { closeFilmPlayer(); return }
+        if (panelSeries.visibility == View.VISIBLE && seriesBrowseLevel != SeriesBrowseLevel.SHOWS) {
+            navigateBackSeriesFolder()
+            return
+        }
         if (isFullscreen) { toggleTvFullscreen(false); return }
         if (panelWeb.visibility == View.VISIBLE && webView.canGoBack()) { webView.goBack(); return }
         if (navHistory.isNotEmpty()) {
@@ -2464,6 +2493,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         txtFilmStatus.setTextColor(pack.textSecondary)
         styleInput(editSeriesSearch, pack); styleCardBtn(btnSeriesSearchKb, pack)
         btnSeriesRefresh.background = ThemeEngine.accentButton3D(context, pack, 10f)
+        styleCardBtn(btnSeriesBack, pack); styleCardBtn(btnSeriesCategory, pack)
         txtSeriesStatus.setTextColor(pack.textSecondary)
         for (fb in listOf(btnFilmMute, btnFilmVolDown, btnFilmVolUp)) {
             fb.background = ThemeEngine.card3D(context, pack, 8f); fb.setTextColor(pack.textPrimary)
@@ -3025,6 +3055,10 @@ class KokpitController(private val context: Context, private val rootView: View)
         stopAllBackgroundMedia()
         setWorkspaceSidebarVisible(false)
         btnToggleSidebar.visibility = View.VISIBLE
+        seriesBrowseLevel = SeriesBrowseLevel.SHOWS
+        selectedSeriesShow = null
+        selectedSeriesSeason = null
+        btnSeriesCategory.text = if (selectedSeriesCategory == "ALL") "Tüm Türler ▾" else "${selectedSeriesCategory.take(32)} ▾"
         moveFilmPlayerTo(panelFilms)
         filmPlayerContainer.visibility = View.GONE
         seriesBrowserLayout.visibility = View.VISIBLE
@@ -3173,7 +3207,9 @@ class KokpitController(private val context: Context, private val rootView: View)
         val sources = sharedMediaSources.filter { it.type == "series" }
         if (sources.isEmpty()) {
             allSeriesShows.clear()
-            seriesAdapterFiltered.clear()
+            seriesBrowseLevel = SeriesBrowseLevel.SHOWS
+            selectedSeriesShow = null
+            selectedSeriesSeason = null
             txtSeriesStatus.text = if (sharedCatalogLoadError != null) {
                 "⚠ Ortak kaynak kataloğu yüklenemedi."
             } else {
@@ -3200,6 +3236,10 @@ class KokpitController(private val context: Context, private val rootView: View)
             mainHandler.post {
                 allSeriesShows.clear()
                 allSeriesShows.addAll(shows)
+                if (selectedSeriesCategory != "ALL" && shows.none { it.group == selectedSeriesCategory }) {
+                    selectedSeriesCategory = "ALL"
+                    btnSeriesCategory.text = "Tüm Türler ▾"
+                }
                 renderSeriesGrid(editSeriesSearch.text.toString())
                 if (shows.isEmpty()) {
                     txtSeriesStatus.text = if (failures.isNotEmpty()) {
@@ -3219,63 +3259,166 @@ class KokpitController(private val context: Context, private val rootView: View)
     }
 
     private fun groupSeriesShows(items: List<ProStreamEngine.StreamItem>): List<SeriesShow> {
-        val episodePattern = Regex("""(?i)(\d+)\s*\.\s*Sezon\s*(\d+)\s*\.\s*Bölüm""")
+        val turkishEpisodePattern = Regex("""(?i)(\d{1,2})\s*\.\s*Sezon\s*(\d{1,3})\s*\.\s*Bölüm""")
+        val compactEpisodePattern = Regex("""(?i)\bS\s*(\d{1,2})\s*E\s*(\d{1,3})\b""")
+        val episodeOnlyPattern = Regex("""(?i)(\d{1,3})\s*\.\s*Bölüm""")
+        val ratingPrefixPattern = Regex("""^\s*\[\s*\d+(?:[.,]\d+)?\s*]\s*""")
         val groups = LinkedHashMap<String, MutableList<SeriesEpisode>>()
+        val showTitles = HashMap<String, String>()
+        val groupNames = HashMap<String, String>()
         val posters = HashMap<String, String>()
         for (item in items) {
-            val hasExplicitShowName = item.name.contains("**")
-            val itemNameHasEpisode = episodePattern.containsMatchIn(item.name)
-            val showTitle = when {
-                hasExplicitShowName -> item.name.substringBefore("**").trim()
-                itemNameHasEpisode && item.group.isNotBlank() && item.group != "Genel" -> item.group.trim()
-                else -> item.name.trim()
+            val explicitSeparator = item.name.indexOf("**")
+            val explicitTitle = explicitSeparator >= 0
+            val titlePart = if (explicitTitle) item.name.substring(0, explicitSeparator).trim() else item.name.trim()
+            val episodePart = if (explicitTitle) item.name.substring(explicitSeparator + 2).trim() else item.name.trim()
+            val compactMatch = compactEpisodePattern.find(episodePart) ?: compactEpisodePattern.find(item.name)
+            val turkishMatch = turkishEpisodePattern.find(episodePart) ?: turkishEpisodePattern.find(item.name)
+            val episodeOnlyMatch = episodeOnlyPattern.find(episodePart) ?: episodeOnlyPattern.find(item.name)
+
+            val season: Int
+            val episode: Int
+            val match: MatchResult?
+            val matchText: String
+            when {
+                compactMatch != null -> {
+                    season = compactMatch.groupValues[1].toIntOrNull() ?: 1
+                    episode = compactMatch.groupValues[2].toIntOrNull() ?: 1
+                    match = compactMatch
+                    matchText = episodePart.takeIf { compactEpisodePattern.containsMatchIn(it) } ?: item.name
+                }
+                turkishMatch != null -> {
+                    season = turkishMatch.groupValues[1].toIntOrNull() ?: 1
+                    episode = turkishMatch.groupValues[2].toIntOrNull() ?: 1
+                    match = turkishMatch
+                    matchText = episodePart.takeIf { turkishEpisodePattern.containsMatchIn(it) } ?: item.name
+                }
+                episodeOnlyMatch != null -> {
+                    season = 1
+                    episode = episodeOnlyMatch.groupValues[1].toIntOrNull() ?: 1
+                    match = episodeOnlyMatch
+                    matchText = episodePart.takeIf { episodeOnlyPattern.containsMatchIn(it) } ?: item.name
+                }
+                else -> {
+                    season = 1
+                    episode = 0
+                    match = null
+                    matchText = episodePart
+                }
             }
+
+            val titleFromName = (if (explicitTitle) titlePart else if (match != null) {
+                val titleEnd = match.range.first
+                item.name.substring(0, titleEnd).trim()
+            } else {
+                ""
+            }).replace(ratingPrefixPattern, "").trim().trimEnd('-', '–', '—', ':', '|').trim()
+            val group = item.group.trim().takeIf { it.isNotEmpty() && it != "Genel" }
+                ?: item.sourceName.trim()
+            val showTitle = titleFromName.ifEmpty { group }.ifEmpty { item.name.trim() }
             if (showTitle.isEmpty()) continue
-            val suffix = if (hasExplicitShowName) item.name.substringAfter("**", "").trim() else item.name.trim()
-            val match = episodePattern.find(suffix)
-            val season = match?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 1
-            val episode = match?.groupValues?.getOrNull(2)?.toIntOrNull()
-                ?: (groups[showTitle.lowercase(Locale.ROOT)]?.count { it.season == season } ?: 0) + 1
-            val label = suffix.ifEmpty { item.name }
             val key = showTitle.lowercase(Locale.ROOT)
-            groups.getOrPut(key) { mutableListOf() }.add(SeriesEpisode(item, season, episode, label))
+            val resolvedEpisode = if (episode > 0) episode else (groups[key]?.count { it.season == season } ?: 0) + 1
+            val trailingLabel = match?.let { matchResult ->
+                matchText.substring(matchResult.range.last + 1)
+                    .trim()
+                    .trimStart('-', '–', '—', ':', '|')
+                    .trim()
+            }.orEmpty()
+            val label = trailingLabel.ifEmpty {
+                if (match == null) item.name.trim() else "$resolvedEpisode. Bölüm"
+            }
+            groups.getOrPut(key) { mutableListOf() }.add(SeriesEpisode(item, season, resolvedEpisode, label))
+            showTitles.putIfAbsent(key, showTitle)
+            groupNames.putIfAbsent(key, group.ifEmpty { showTitle })
             if (item.logo.isNotBlank()) posters.putIfAbsent(key, item.logo)
         }
         return groups.map { (key, episodes) ->
-            val first = episodes.first().item
-            val title = when {
-                first.name.contains("**") -> first.name.substringBefore("**").trim()
-                episodePattern.containsMatchIn(first.name) && first.group.isNotBlank() && first.group != "Genel" -> first.group.trim()
-                else -> first.name.trim()
-            }
-            SeriesShow(title, posters[key].orEmpty(), episodes.sortedWith(compareBy<SeriesEpisode> { it.season }.thenBy { it.episode }))
+            SeriesShow(
+                title = showTitles[key].orEmpty(),
+                poster = posters[key].orEmpty(),
+                group = groupNames[key].orEmpty(),
+                episodes = episodes.sortedWith(compareBy<SeriesEpisode> { it.season }.thenBy { it.episode })
+            )
         }.sortedBy { it.title.lowercase(Locale.ROOT) }
     }
 
     private fun renderSeriesGrid(query: String) {
         val normalized = query.trim().lowercase(Locale("tr"))
-        seriesAdapterFiltered.clear()
-        seriesAdapterFiltered.addAll(allSeriesShows.filter {
-            normalized.isEmpty() || it.title.lowercase(Locale("tr")).contains(normalized)
-        })
+        seriesAdapterItems.clear()
+        when (seriesBrowseLevel) {
+            SeriesBrowseLevel.SHOWS -> {
+                allSeriesShows.filter { show ->
+                    (selectedSeriesCategory == "ALL" || show.group == selectedSeriesCategory) &&
+                        (normalized.isEmpty() ||
+                            show.title.lowercase(Locale("tr")).contains(normalized) ||
+                            show.group.lowercase(Locale("tr")).contains(normalized))
+                }.forEach { seriesAdapterItems.add(SeriesBrowserEntry.ShowFolder(it)) }
+            }
+            SeriesBrowseLevel.SEASONS -> {
+                selectedSeriesShow?.episodes
+                    ?.groupBy { it.season }
+                    ?.toSortedMap()
+                    ?.forEach { (season, episodes) ->
+                        seriesAdapterItems.add(SeriesBrowserEntry.SeasonFolder(season, episodes))
+                    }
+            }
+            SeriesBrowseLevel.EPISODES -> {
+                val show = selectedSeriesShow
+                val season = selectedSeriesSeason
+                if (show != null && season != null) {
+                    show.episodes.filter { it.season == season }
+                        .filter { normalized.isEmpty() || it.label.lowercase(Locale("tr")).contains(normalized) }
+                        .sortedBy { it.episode }
+                        .forEach { seriesAdapterItems.add(SeriesBrowserEntry.EpisodeItem(it)) }
+                }
+            }
+        }
+        btnSeriesBack.visibility = if (seriesBrowseLevel == SeriesBrowseLevel.SHOWS) View.GONE else View.VISIBLE
+        btnSeriesCategory.visibility = if (seriesBrowseLevel == SeriesBrowseLevel.SHOWS) View.VISIBLE else View.GONE
         if (seriesAdapter == null) {
-            seriesAdapter = object : ArrayAdapter<SeriesShow>(context, R.layout.item_film_card, seriesAdapterFiltered) {
+            seriesAdapter = object : ArrayAdapter<SeriesBrowserEntry>(context, R.layout.item_film_card, seriesAdapterItems) {
                 override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
                     val view = convertView ?: LayoutInflater.from(context).inflate(R.layout.item_film_card, parent, false)
-                    val show = seriesAdapterFiltered[position]
+                    val entry = seriesAdapterItems[position]
                     val imgPoster = view.findViewById(R.id.imgFilmPoster) as ImageView
                     val txtTitle = view.findViewById(R.id.txtFilmTitle) as TextView
                     val txtGroup = view.findViewById(R.id.txtFilmGroup) as TextView
                     val txtBadge = view.findViewById(R.id.txtFilmBadge) as TextView
                     Glide.with(imgPoster).clear(imgPoster)
-                    imgPoster.setImageDrawable(AppIcons.createIcon(context, "series"))
-                    if (show.poster.isNotEmpty()) {
-                        Glide.with(imgPoster).load(show.poster).override(240, 360)
-                            .dontAnimate().diskCacheStrategy(DiskCacheStrategy.AUTOMATIC).into(imgPoster)
+                    when (entry) {
+                        is SeriesBrowserEntry.ShowFolder -> {
+                            imgPoster.setImageDrawable(AppIcons.createIcon(context, "series"))
+                            if (entry.show.poster.isNotEmpty()) {
+                                Glide.with(imgPoster).load(entry.show.poster).override(240, 360)
+                                    .dontAnimate().diskCacheStrategy(DiskCacheStrategy.AUTOMATIC).into(imgPoster)
+                            }
+                            txtTitle.text = entry.show.title
+                            txtGroup.text = "${entry.show.episodes.map { it.season }.distinct().size} sezon • ${entry.show.episodes.size} bölüm"
+                            txtBadge.text = "DİZİ"
+                        }
+                        is SeriesBrowserEntry.SeasonFolder -> {
+                            imgPoster.setImageDrawable(AppIcons.createIcon(context, "series"))
+                            entry.episodes.firstOrNull { it.item.logo.isNotBlank() }?.item?.logo?.let { logo ->
+                                Glide.with(imgPoster).load(logo).override(240, 360)
+                                    .dontAnimate().diskCacheStrategy(DiskCacheStrategy.AUTOMATIC).into(imgPoster)
+                            }
+                            txtTitle.text = "${entry.season}. Sezon"
+                            txtGroup.text = "${entry.episodes.size} bölüm"
+                            txtBadge.text = "SEZON"
+                        }
+                        is SeriesBrowserEntry.EpisodeItem -> {
+                            val episode = entry.episode
+                            imgPoster.setImageDrawable(AppIcons.createIcon(context, "series"))
+                            if (episode.item.logo.isNotBlank()) {
+                                Glide.with(imgPoster).load(episode.item.logo).override(240, 360)
+                                    .dontAnimate().diskCacheStrategy(DiskCacheStrategy.AUTOMATIC).into(imgPoster)
+                            }
+                            txtTitle.text = episode.label
+                            txtGroup.text = "${episode.season}. Sezon • ${episode.episode}. Bölüm"
+                            txtBadge.text = "BÖLÜM"
+                        }
                     }
-                    txtTitle.text = show.title
-                    txtGroup.text = "${show.episodes.map { it.season }.distinct().size} sezon • ${show.episodes.size} bölüm"
-                    txtBadge.text = "DİZİ"
                     return view
                 }
             }
@@ -3285,28 +3428,56 @@ class KokpitController(private val context: Context, private val rootView: View)
         }
     }
 
-    private fun showSeriesSeasonPicker(show: SeriesShow) {
-        val seasons = show.episodes.map { it.season }.distinct().sorted()
-        val labels = seasons.map { "$it. Sezon" }.toTypedArray()
-        AlertDialog.Builder(context)
-            .setTitle(show.title)
-            .setItems(labels) { _, index ->
-                if (index in seasons.indices) showSeriesEpisodePicker(show, seasons[index])
+    private fun openSeriesEntry(entry: SeriesBrowserEntry) {
+        when (entry) {
+            is SeriesBrowserEntry.ShowFolder -> {
+                selectedSeriesShow = entry.show
+                selectedSeriesSeason = null
+                seriesBrowseLevel = SeriesBrowseLevel.SEASONS
+                btnSeriesBack.text = "← Geri"
+                renderSeriesGrid("")
             }
-            .showSafely(context)
+            is SeriesBrowserEntry.SeasonFolder -> {
+                selectedSeriesSeason = entry.season
+                seriesBrowseLevel = SeriesBrowseLevel.EPISODES
+                btnSeriesBack.text = "← Geri"
+                renderSeriesGrid("")
+            }
+            is SeriesBrowserEntry.EpisodeItem -> playFilmItem(entry.episode.item, isSeries = true)
+        }
     }
 
-    private fun showSeriesEpisodePicker(show: SeriesShow, season: Int) {
-        val episodes = show.episodes.filter { it.season == season }
-        val labels = episodes.map { episode ->
-            val episodeLabel = episode.label.ifEmpty { "${episode.episode}. Bölüm" }
-            if (episodeLabel.contains("Bölüm", ignoreCase = true)) episodeLabel
-            else "${episode.episode}. Bölüm • $episodeLabel"
-        }.toTypedArray()
+    private fun navigateBackSeriesFolder() {
+        when (seriesBrowseLevel) {
+            SeriesBrowseLevel.SHOWS -> handleGlobalBack()
+            SeriesBrowseLevel.EPISODES -> {
+                seriesBrowseLevel = SeriesBrowseLevel.SEASONS
+                selectedSeriesSeason = null
+                renderSeriesGrid("")
+            }
+            SeriesBrowseLevel.SEASONS -> {
+                seriesBrowseLevel = SeriesBrowseLevel.SHOWS
+                selectedSeriesShow = null
+                selectedSeriesSeason = null
+                btnSeriesBack.visibility = View.GONE
+                renderSeriesGrid(editSeriesSearch.text.toString())
+            }
+        }
+    }
+
+    private fun showSeriesCategoryPicker() {
+        val categories = allSeriesShows.map { it.group }.filter { it.isNotBlank() }.distinct().sorted()
+        val options = listOf("Tüm Türler") + categories
         AlertDialog.Builder(context)
-            .setTitle("${show.title} • $season. Sezon")
-            .setItems(labels) { _, index ->
-                episodes.getOrNull(index)?.let { playFilmItem(it.item, isSeries = true) }
+            .setTitle("Dizi Türü / Grubu")
+            .setItems(options.toTypedArray()) { _, which ->
+                selectedSeriesCategory = if (which == 0) "ALL" else categories[which - 1]
+                btnSeriesCategory.text = if (selectedSeriesCategory == "ALL") {
+                    "Tüm Türler ▾"
+                } else {
+                    "${selectedSeriesCategory.take(32)} ▾"
+                }
+                renderSeriesGrid(editSeriesSearch.text.toString())
             }
             .showSafely(context)
     }

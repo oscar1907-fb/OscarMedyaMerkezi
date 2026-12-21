@@ -210,6 +210,10 @@
                             <Button android:id="@+id/btnSeriesSearchKb" android:layout_width="36dp" android:layout_height="match_parent" android:text="⌨" android:textSize="13sp" android:padding="0dp" android:layout_marginRight="6dp" />
                             <Button android:id="@+id/btnSeriesRefresh" android:layout_width="wrap_content" android:layout_height="match_parent" android:text="↻ Yenile" android:textSize="11sp" android:textAllCaps="false" android:textColor="#FFFFFF" android:paddingLeft="10dp" android:paddingRight="10dp" />
                         </LinearLayout>
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="36dp" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginBottom="6dp">
+                            <Button android:id="@+id/btnSeriesBack" android:layout_width="wrap_content" android:layout_height="match_parent" android:text="← Dizi Listesi" android:textSize="11sp" android:textAllCaps="false" android:paddingLeft="10dp" android:paddingRight="10dp" android:layout_marginRight="6dp" android:visibility="gone" />
+                            <Button android:id="@+id/btnSeriesCategory" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="Tüm Türler ▾" android:textSize="11sp" android:textAllCaps="false" android:singleLine="true" android:ellipsize="end" android:gravity="center_vertical|start" android:paddingLeft="10dp" android:paddingRight="10dp" />
+                        </LinearLayout>
                         <TextView android:id="@+id/txtSeriesStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Dizi kaynakları yükleniyor..." android:textSize="12sp" android:paddingBottom="6dp" android:visibility="gone" />
                         <GridView
                             android:id="@+id/gridSeries"
