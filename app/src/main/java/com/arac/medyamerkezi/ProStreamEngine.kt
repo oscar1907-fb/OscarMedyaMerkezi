@@ -40,7 +40,8 @@ object ProStreamEngine {
         val group: String = "Genel",
         val logo: String = "",
         val userAgent: String = "",
-        val referer: String = ""
+        val referer: String = "",
+        val titleMissing: Boolean = false
     )
 
     fun createHttpFactory(): DefaultHttpDataSource.Factory =
@@ -187,6 +188,7 @@ object ProStreamEngine {
         var curLogo = ""
         var curUa = ""
         var curRef = ""
+        var curTitleMissing = false
 
         for (rawLine in text.lineSequence()) {
             val line = rawLine.trim()
@@ -201,11 +203,13 @@ object ProStreamEngine {
                     val attrRef = extractAttr(line, "http-referrer").ifEmpty { extractAttr(line, "http-referer") }
                     if (attrRef.isNotEmpty()) curRef = attrRef
                     val commaIdx = line.lastIndexOf(',')
-                    curName = if (commaIdx >= 0 && commaIdx < line.length - 1) {
+                    val parsedName = if (commaIdx >= 0 && commaIdx < line.length - 1) {
                         line.substring(commaIdx + 1).trim()
                     } else {
-                        "Kanal ${list.size + 1}"
+                        ""
                     }
+                    curTitleMissing = parsedName.isEmpty()
+                    curName = parsedName.ifEmpty { "Kanal ${list.size + 1}" }
                 }
                 line.startsWith("#EXTVLCOPT:", ignoreCase = true) -> {
                     val opt = line.substringAfter(":")
@@ -251,12 +255,13 @@ object ProStreamEngine {
                                     group = curGroup,
                                     logo = curLogo,
                                     userAgent = pipeUa,
-                                    referer = pipeRef
+                                    referer = pipeRef,
+                                    titleMissing = curTitleMissing
                                 )
                             )
                         }
                     }
-                    curName = ""; curGroup = "Genel"; curLogo = ""; curUa = ""; curRef = ""
+                    curName = ""; curGroup = "Genel"; curLogo = ""; curUa = ""; curRef = ""; curTitleMissing = false
                 }
             }
         }

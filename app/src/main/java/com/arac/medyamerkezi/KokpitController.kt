@@ -3307,7 +3307,11 @@ class KokpitController(private val context: Context, private val rootView: View)
                 }
             }
 
-            val titleFromName = (if (explicitTitle) titlePart else if (match != null) {
+            val titleFromName = (if (item.titleMissing) {
+                ""
+            } else if (explicitTitle) {
+                titlePart
+            } else if (match != null) {
                 val titleEnd = match.range.first
                 item.name.substring(0, titleEnd).trim()
             } else {
@@ -3326,7 +3330,7 @@ class KokpitController(private val context: Context, private val rootView: View)
                     .trim()
             }.orEmpty()
             val label = trailingLabel.ifEmpty {
-                if (match == null) item.name.trim() else "$resolvedEpisode. Bölüm"
+                if (match == null && !item.titleMissing) item.name.trim() else "$resolvedEpisode. Bölüm"
             }
             groups.getOrPut(key) { mutableListOf() }.add(SeriesEpisode(item, season, resolvedEpisode, label))
             showTitles.putIfAbsent(key, showTitle)
