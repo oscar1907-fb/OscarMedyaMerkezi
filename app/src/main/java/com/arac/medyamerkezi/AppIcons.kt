@@ -87,6 +87,15 @@ object AppIcons {
                 }
                 c.drawPath(play, p)
             }
+            "series" -> {
+                drawGradRect(c, bgRect, r, 0xFFDB2777.toInt(), 0xFF7E22CE.toInt())
+                p.color = Color.WHITE
+                c.drawRoundRect(RectF(w * 0.18f, h * 0.20f, w * 0.82f, h * 0.80f), w * 0.07f, w * 0.07f, p)
+                p.color = 0xFFBE185D.toInt()
+                c.drawRoundRect(RectF(w * 0.27f, h * 0.29f, w * 0.73f, h * 0.38f), w * 0.03f, w * 0.03f, p)
+                c.drawRoundRect(RectF(w * 0.27f, h * 0.46f, w * 0.73f, h * 0.55f), w * 0.03f, w * 0.03f, p)
+                c.drawRoundRect(RectF(w * 0.27f, h * 0.63f, w * 0.73f, h * 0.72f), w * 0.03f, w * 0.03f, p)
+            }
             "radio" -> {
                 drawGradRect(c, bgRect, r, 0xFF0EA5E9.toInt(), 0xFF0369A1.toInt())
                 p.color = Color.WHITE; p.style = Paint.Style.STROKE; p.strokeWidth = w * 0.06f

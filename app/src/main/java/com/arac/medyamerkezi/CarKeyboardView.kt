@@ -10,6 +10,7 @@ import android.widget.LinearLayout
 import org.json.JSONObject
 
 class CarKeyboardView(private val context: Context) : LinearLayout(context) {
+    var onVisibilityChanged: ((Boolean) -> Unit)? = null
 
     private var targetEditText: EditText? = null
     private var targetWebView: WebView? = null
@@ -51,6 +52,7 @@ class CarKeyboardView(private val context: Context) : LinearLayout(context) {
         onDoneAction = onDone
         editText.requestFocus()
         visibility = View.VISIBLE
+        onVisibilityChanged?.invoke(true)
         rebuildKeys()
     }
 
@@ -59,11 +61,13 @@ class CarKeyboardView(private val context: Context) : LinearLayout(context) {
         targetWebView = webView
         onDoneAction = null
         visibility = View.VISIBLE
+        onVisibilityChanged?.invoke(true)
         rebuildKeys()
     }
 
     fun hide() {
         visibility = View.GONE
+        onVisibilityChanged?.invoke(false)
     }
 
     private fun rebuildKeys() {

@@ -89,9 +89,16 @@ import java.util.Locale
 @OptIn(UnstableApi::class)
 class KokpitController(private val context: Context, private val rootView: View) {
 
-    data class PlaylistItem(val name: String, val url: String)
+    data class PlaylistItem(val name: String, val url: String, val isShared: Boolean = false)
     data class MediaFileItem(val title: String, val uri: Uri, val type: String)
     data class AppTile(val id: String, val title: String, val url: String = "", val supportsCredentials: Boolean = false)
+    private data class SeriesEpisode(
+        val item: ProStreamEngine.StreamItem,
+        val season: Int,
+        val episode: Int,
+        val label: String
+    )
+    private data class SeriesShow(val title: String, val poster: String, val episodes: List<SeriesEpisode>)
 
     private val isPhoneDevice: Boolean = context is PhoneMainActivity
     private val licenseManager = LicenseManager(context)
@@ -137,6 +144,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     // Alt Paneller
     private val panelTv = rootView.findViewById(R.id.panelTv) as LinearLayout
     private val panelFilms = rootView.findViewById(R.id.panelFilms) as FrameLayout
+    private val panelSeries = rootView.findViewById(R.id.panelSeries) as FrameLayout
     private val panelRadio = rootView.findViewById(R.id.panelRadio) as LinearLayout
     private val panelGallery = rootView.findViewById(R.id.panelGallery) as LinearLayout
     private val panelMirror = rootView.findViewById(R.id.panelMirror) as LinearLayout
@@ -207,6 +215,14 @@ class KokpitController(private val context: Context, private val rootView: View)
     private val txtFilmVolPercent = rootView.findViewById(R.id.txtFilmVolPercent) as TextView
     private val btnFilmVolUp = rootView.findViewById(R.id.btnFilmVolUp) as Button
     private val btnCloseFilmPlayer = rootView.findViewById(R.id.btnCloseFilmPlayer) as Button
+
+    // Dizi Kataloğu
+    private val seriesBrowserLayout = rootView.findViewById(R.id.seriesBrowserLayout) as LinearLayout
+    private val editSeriesSearch = rootView.findViewById(R.id.editSeriesSearch) as EditText
+    private val btnSeriesSearchKb = rootView.findViewById(R.id.btnSeriesSearchKb) as Button
+    private val btnSeriesRefresh = rootView.findViewById(R.id.btnSeriesRefresh) as Button
+    private val txtSeriesStatus = rootView.findViewById(R.id.txtSeriesStatus) as TextView
+    private val gridSeries = rootView.findViewById(R.id.gridSeries) as GridView
 
     // Renkli & Hareketli Radyo Bileşenleri
     private val radioListPanel = rootView.findViewById(R.id.radioListPanel) as LinearLayout
@@ -460,6 +476,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     private var channelAdapter: ArrayAdapter<ProStreamEngine.StreamItem>? = null
     private var filmAdapter: ArrayAdapter<ProStreamEngine.StreamItem>? = null
     private var radioAdapter: ArrayAdapter<ProStreamEngine.StreamItem>? = null
+    private var seriesAdapter: ArrayAdapter<SeriesShow>? = null
 
     private val playlists = mutableListOf<PlaylistItem>()
     private val xtreamPlaylists = mutableListOf<PlaylistItem>()
@@ -470,8 +487,13 @@ class KokpitController(private val context: Context, private val rootView: View)
 
     private val allFilms = mutableListOf<ProStreamEngine.StreamItem>()
     private val filteredFilms = mutableListOf<ProStreamEngine.StreamItem>()
+    private val allSeriesShows = mutableListOf<SeriesShow>()
+    private val seriesAdapterFiltered = mutableListOf<SeriesShow>()
+    private val sharedMediaSources = mutableListOf<SharedMediaSource>()
+    private var sharedCatalogLoadError: String? = null
     private var selectedFilmCategory = "ALL"
     private var currentFilmItem: ProStreamEngine.StreamItem? = null
+    private var isSeriesPlayback = false
     private var filmTriedHls = false
 
     private val allRadios = mutableListOf<ProStreamEngine.StreamItem>()
@@ -493,6 +515,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         "tv" to AppTile("tv", "Canlı TV"),
         "iptv" to AppTile("iptv", "IPTV Oynatıcı"),
         "films" to AppTile("films", "Filmler"),
+        "series" to AppTile("series", "Diziler"),
         "radio" to AppTile("radio", "Radyo"),
         "netflix" to AppTile("netflix", "Netflix", "https://www.netflix.com/tr/login", true),
         "bein" to AppTile("bein", "beIN CONNECT", "https://www.beinconnect.com.tr", true),
@@ -571,7 +594,10 @@ class KokpitController(private val context: Context, private val rootView: View)
     private var adminSearchQuery = ""
 
     private val qualityOptions = intArrayOf(0, 1080, 720, 480)
-    private val hideHudRunnable = Runnable { tvFullscreenHud.visibility = View.GONE }
+    private val hideHudRunnable = Runnable {
+        tvFullscreenHud.visibility = View.GONE
+        btnExitFullscreen.visibility = View.GONE
+    }
     private val restoreQualityRunnable = Runnable {
         exoPlayer?.let { ProStreamEngine.applyQuality(it, selectedMaxQuality, forceLowestForFastStart = false) }
     }
@@ -676,6 +702,11 @@ class KokpitController(private val context: Context, private val rootView: View)
         carKeyboard = CarKeyboardView(context)
         keyboardContainer.removeAllViews()
         keyboardContainer.addView(carKeyboard)
+        carKeyboard.onVisibilityChanged = { visible ->
+            if (isFullscreen) {
+                if (visible) hideFullscreenHud() else showFullscreenHud()
+            }
+        }
 
         txtXtreamListHeader = TextView(context).apply {
             text = "🔑 Kayıtlı Xtream IPTV Hesapları (IPTV Oynatıcı)"
@@ -716,6 +747,8 @@ class KokpitController(private val context: Context, private val rootView: View)
         setupMirrorSurface()
 
         loadProfileState()
+        loadCachedSharedMediaCatalog()
+        refreshSharedMediaCatalog()
         applyTheme()
         refreshVersionUi()
         mainHandler.post(tickerRunnable)
@@ -810,7 +843,8 @@ class KokpitController(private val context: Context, private val rootView: View)
         when {
             panelTv.visibility == View.VISIBLE -> zapChannel(1)
             panelRadio.visibility == View.VISIBLE -> zapRadio(1)
-            panelFilms.visibility == View.VISIBLE && filmPlayerContainer.visibility == View.VISIBLE -> {
+            (panelFilms.visibility == View.VISIBLE || panelSeries.visibility == View.VISIBLE) &&
+                filmPlayerContainer.visibility == View.VISIBLE -> {
                 filmPlayer?.let { p ->
                     val target = (p.currentPosition + 15_000L).coerceAtMost(p.duration.coerceAtLeast(0L))
                     p.seekTo(target)
@@ -823,7 +857,8 @@ class KokpitController(private val context: Context, private val rootView: View)
         when {
             panelTv.visibility == View.VISIBLE -> zapChannel(-1)
             panelRadio.visibility == View.VISIBLE -> zapRadio(-1)
-            panelFilms.visibility == View.VISIBLE && filmPlayerContainer.visibility == View.VISIBLE -> {
+            (panelFilms.visibility == View.VISIBLE || panelSeries.visibility == View.VISIBLE) &&
+                filmPlayerContainer.visibility == View.VISIBLE -> {
                 filmPlayer?.let { p -> p.seekTo((p.currentPosition - 15_000L).coerceAtLeast(0L)) }
             }
         }
@@ -842,9 +877,12 @@ class KokpitController(private val context: Context, private val rootView: View)
                 txtRadioStatus.text = "• CANLI YAYIN • ${(currentRadioItem?.group ?: "RADYOLAR").uppercase(Locale("tr"))}"
                 currentRadioItem?.let { carMediaSession?.updatePlayback(true, it.name, "Radyo • ${it.group}") }
             }
-            panelFilms.visibility == View.VISIBLE && filmPlayerContainer.visibility == View.VISIBLE -> {
+            (panelFilms.visibility == View.VISIBLE || panelSeries.visibility == View.VISIBLE) &&
+                filmPlayerContainer.visibility == View.VISIBLE -> {
                 filmPlayer?.play()
-                currentFilmItem?.let { carMediaSession?.updatePlayback(true, it.name, "Sinema • ${it.group}") }
+                currentFilmItem?.let {
+                    carMediaSession?.updatePlayback(true, it.name, "${if (isSeriesPlayback) "Diziler" else "Sinema"} • ${it.group}")
+                }
             }
         }
     }
@@ -862,9 +900,12 @@ class KokpitController(private val context: Context, private val rootView: View)
                 txtRadioStatus.text = "⏸ DURAKLATILDI"
                 currentRadioItem?.let { carMediaSession?.updatePlayback(false, it.name, "Radyo • Duraklatıldı") }
             }
-            panelFilms.visibility == View.VISIBLE && filmPlayerContainer.visibility == View.VISIBLE -> {
+            (panelFilms.visibility == View.VISIBLE || panelSeries.visibility == View.VISIBLE) &&
+                filmPlayerContainer.visibility == View.VISIBLE -> {
                 filmPlayer?.pause()
-                currentFilmItem?.let { carMediaSession?.updatePlayback(false, it.name, "Sinema • Duraklatıldı") }
+                currentFilmItem?.let {
+                    carMediaSession?.updatePlayback(false, it.name, "${if (isSeriesPlayback) "Diziler" else "Sinema"} • Duraklatıldı")
+                }
             }
         }
     }
@@ -877,7 +918,8 @@ class KokpitController(private val context: Context, private val rootView: View)
             panelRadio.visibility == View.VISIBLE -> {
                 if (radioPlayer?.isPlaying == true) handleHardwareMediaPause() else handleHardwareMediaPlay()
             }
-            panelFilms.visibility == View.VISIBLE && filmPlayerContainer.visibility == View.VISIBLE -> {
+            (panelFilms.visibility == View.VISIBLE || panelSeries.visibility == View.VISIBLE) &&
+                filmPlayerContainer.visibility == View.VISIBLE -> {
                 if (filmPlayer?.isPlaying == true) handleHardwareMediaPause() else handleHardwareMediaPlay()
             }
         }
@@ -896,7 +938,13 @@ class KokpitController(private val context: Context, private val rootView: View)
                 if (!isFullscreen) {
                     toggleTvFullscreen(true)
                 } else {
-                    if (tvFullscreenHud.visibility == View.VISIBLE) hideFullscreenHud() else showFullscreenHud()
+                    if (editChannelSearch.hasFocus()) editChannelSearch.clearFocus()
+                    if (carKeyboard.visibility == View.VISIBLE) carKeyboard.hide()
+                    if (tvFullscreenHud.visibility == View.VISIBLE || btnExitFullscreen.visibility == View.VISIBLE) {
+                        hideFullscreenHud()
+                    } else {
+                        showFullscreenHud()
+                    }
                 }
                 return true
             }
@@ -1507,6 +1555,7 @@ class KokpitController(private val context: Context, private val rootView: View)
             else if (panelWeb.visibility == View.VISIBLE) carKeyboard.showForWebView(webView)
             else if (panelTv.visibility == View.VISIBLE) carKeyboard.showForEditText(editChannelSearch)
             else if (panelFilms.visibility == View.VISIBLE) carKeyboard.showForEditText(editFilmSearch)
+            else if (panelSeries.visibility == View.VISIBLE) carKeyboard.showForEditText(editSeriesSearch)
             else if (panelRadio.visibility == View.VISIBLE) carKeyboard.showForEditText(editRadioSearch)
             else if (panelGallery.visibility == View.VISIBLE) carKeyboard.showForEditText(editGallerySearch)
             else {
@@ -1578,7 +1627,7 @@ class KokpitController(private val context: Context, private val rootView: View)
 
         btnFilmSearchKb.setOnClickListener { carKeyboard.showForEditText(editFilmSearch) }
         btnFilmCategory.setOnClickListener { showFilmCategoryPicker() }
-        btnFilmRefresh.setOnClickListener { fetchFilmsCatalog(forceRefresh = true) }
+        btnFilmRefresh.setOnClickListener { refreshSharedMediaCatalog(forceLists = true) }
         btnCloseFilmPlayer.setOnClickListener { closeFilmPlayer() }
         editFilmSearch.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -1589,6 +1638,19 @@ class KokpitController(private val context: Context, private val rootView: View)
         })
         gridFilms.setOnItemClickListener { _, _, pos, _ ->
             if (pos in filteredFilms.indices) playFilmItem(filteredFilms[pos])
+        }
+
+        btnSeriesSearchKb.setOnClickListener { carKeyboard.showForEditText(editSeriesSearch) }
+        btnSeriesRefresh.setOnClickListener { refreshSharedMediaCatalog(forceLists = true) }
+        editSeriesSearch.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                renderSeriesGrid(s?.toString() ?: "")
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+        gridSeries.setOnItemClickListener { _, _, pos, _ ->
+            if (pos in seriesAdapterFiltered.indices) showSeriesSeasonPicker(seriesAdapterFiltered[pos])
         }
 
         btnRadioSearchKb.setOnClickListener { carKeyboard.showForEditText(editRadioSearch) }
@@ -1834,14 +1896,16 @@ class KokpitController(private val context: Context, private val rootView: View)
             }
         }
         btnResetDefaults.setOnClickListener {
-            playlists.clear(); addDefaultPlaylists(); savePlaylists(); renderSettingsPlaylists()
+            val sharedSources = playlists.filter { it.isShared }
+            playlists.clear(); addDefaultPlaylists(); playlists.addAll(sharedSources)
+            savePlaylists(); renderSettingsPlaylists(); buildPlaylistChips()
             if (!isIptvActiveMode) { allChannels.clear(); filteredChannels.clear() }
             Toast.makeText(context, "Varsayılan Canlı TV (M3U) listesi geri yüklendi! Xtream hesaplarınız korundu.", Toast.LENGTH_SHORT).show()
         }
 
         if (!isPhoneDevice) {
             val autoKbFields = listOf(
-                editChannelSearch, editFilmSearch, editRadioSearch, editFilmM3uUrl,
+                editChannelSearch, editFilmSearch, editSeriesSearch, editRadioSearch, editFilmM3uUrl,
                 editWebUrl, editM3uName, editM3uUrl,
                 editXtreamName, editXtreamServer, editXtreamUser, editXtreamPass,
                 editLicenseKey, editAdminTargetEmail, editAdminNote, editAdminSearch,
@@ -1851,7 +1915,18 @@ class KokpitController(private val context: Context, private val rootView: View)
                 et.showSoftInputOnFocus = false
                 et.setOnClickListener { carKeyboard.showForEditText(et) }
                 et.onFocusChangeListener = View.OnFocusChangeListener { view, hasFocus ->
-                    if (hasFocus) carKeyboard.showForEditText(view as EditText)
+                    if (hasFocus) {
+                        if (isFullscreen) hideFullscreenHud()
+                        carKeyboard.showForEditText(view as EditText)
+                    } else if (isFullscreen && carKeyboard.visibility != View.VISIBLE) {
+                        showFullscreenHud()
+                    }
+                }
+            }
+        } else {
+            editChannelSearch.onFocusChangeListener = View.OnFocusChangeListener { _, hasFocus ->
+                if (isFullscreen) {
+                    if (hasFocus) hideFullscreenHud() else showFullscreenHud()
                 }
             }
         }
@@ -2009,7 +2084,9 @@ class KokpitController(private val context: Context, private val rootView: View)
         if (fullscreenWebContainer.visibility == View.VISIBLE) { exitWebFullscreen(); return }
         if (isGalleryFullscreen) { setGalleryFullscreen(false); return }
         if (isWebImmersive) { toggleWebImmersive(false); return }
-        if (panelFilms.visibility == View.VISIBLE && filmPlayerContainer.visibility == View.VISIBLE) { closeFilmPlayer(); return }
+        if ((panelFilms.visibility == View.VISIBLE || panelSeries.visibility == View.VISIBLE) &&
+            filmPlayerContainer.visibility == View.VISIBLE
+        ) { closeFilmPlayer(); return }
         if (isFullscreen) { toggleTvFullscreen(false); return }
         if (panelWeb.visibility == View.VISIBLE && webView.canGoBack()) { webView.goBack(); return }
         if (navHistory.isNotEmpty()) {
@@ -2068,7 +2145,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         btnToggleWebFull.visibility = View.GONE
         btnToggleSidebar.visibility = View.GONE
         webBottomMediaBar.visibility = View.GONE
-        panelTv.visibility = View.GONE; panelFilms.visibility = View.GONE; panelRadio.visibility = View.GONE
+        panelTv.visibility = View.GONE; panelFilms.visibility = View.GONE; panelSeries.visibility = View.GONE; panelRadio.visibility = View.GONE
         panelGallery.visibility = View.GONE; panelMirror.visibility = View.GONE
         panelWeb.visibility = View.GONE; panelSettings.visibility = View.GONE
     }
@@ -2095,9 +2172,13 @@ class KokpitController(private val context: Context, private val rootView: View)
             }
             resumeTvAfterSurfaceLoss = false
         }
-        if (panelFilms.visibility == View.VISIBLE && filmPlayerContainer.visibility == View.VISIBLE && resumeFilmAfterSurfaceLoss) {
+        if ((panelFilms.visibility == View.VISIBLE || panelSeries.visibility == View.VISIBLE) &&
+            filmPlayerContainer.visibility == View.VISIBLE && resumeFilmAfterSurfaceLoss
+        ) {
             filmPlayer?.play()
-            currentFilmItem?.let { carMediaSession?.updatePlayback(true, it.name, "Sinema • ${it.group}") }
+            currentFilmItem?.let {
+                carMediaSession?.updatePlayback(true, it.name, "${if (isSeriesPlayback) "Diziler" else "Sinema"} • ${it.group}")
+            }
             resumeFilmAfterSurfaceLoss = false
         }
         if (panelRadio.visibility == View.VISIBLE && resumeRadioAfterSurfaceLoss) {
@@ -2159,7 +2240,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         syncVolumeUi()
         highlightSidebar(id)
 
-        val hideSidebarByDefault = id == "settings" || id == "tv" || id == "iptv" || id == "films" || id == "gallery" ||
+        val hideSidebarByDefault = id == "settings" || id == "tv" || id == "iptv" || id == "films" || id == "series" || id == "gallery" ||
             id == "radio" || id == "kokpit" || (allAppDefinitions[id]?.url?.isNotEmpty() == true)
         setWorkspaceSidebarVisible(!hideSidebarByDefault)
 
@@ -2167,6 +2248,7 @@ class KokpitController(private val context: Context, private val rootView: View)
             "tv" -> { txtWorkspaceTitle.text = "Canlı TV"; showTvPanel(isIptvMode = false) }
             "iptv" -> { txtWorkspaceTitle.text = "IPTV Oynatıcı"; showTvPanel(isIptvMode = true) }
             "films" -> { txtWorkspaceTitle.text = "Sinema & Filmler"; showFilmsPanel() }
+            "series" -> { txtWorkspaceTitle.text = "Diziler"; showSeriesPanel() }
             "radio" -> { txtWorkspaceTitle.text = "Canlı Radyo"; showRadioPanel() }
             "gallery" -> { txtWorkspaceTitle.text = "Galeri"; showGalleryPanel() }
             "mirror" -> { txtWorkspaceTitle.text = "Ekran Yansıtma"; showMirrorPanel() }
@@ -2380,6 +2462,9 @@ class KokpitController(private val context: Context, private val rootView: View)
         styleCardBtn(btnFilmCategory, pack)
         btnFilmRefresh.background = ThemeEngine.accentButton3D(context, pack, 10f)
         txtFilmStatus.setTextColor(pack.textSecondary)
+        styleInput(editSeriesSearch, pack); styleCardBtn(btnSeriesSearchKb, pack)
+        btnSeriesRefresh.background = ThemeEngine.accentButton3D(context, pack, 10f)
+        txtSeriesStatus.setTextColor(pack.textSecondary)
         for (fb in listOf(btnFilmMute, btnFilmVolDown, btnFilmVolUp)) {
             fb.background = ThemeEngine.card3D(context, pack, 8f); fb.setTextColor(pack.textPrimary)
         }
@@ -2928,6 +3013,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         stopAllBackgroundMedia()
         setWorkspaceSidebarVisible(false)
         btnToggleSidebar.visibility = View.VISIBLE
+        moveFilmPlayerTo(panelFilms)
         filmPlayerContainer.visibility = View.GONE
         filmBrowserLayout.visibility = View.VISIBLE
         animateSmoothEntry(panelFilms)
@@ -2935,44 +3021,294 @@ class KokpitController(private val context: Context, private val rootView: View)
         else filterFilms(editFilmSearch.text.toString())
     }
 
+    private fun showSeriesPanel() {
+        stopAllBackgroundMedia()
+        setWorkspaceSidebarVisible(false)
+        btnToggleSidebar.visibility = View.VISIBLE
+        moveFilmPlayerTo(panelFilms)
+        filmPlayerContainer.visibility = View.GONE
+        seriesBrowserLayout.visibility = View.VISIBLE
+        animateSmoothEntry(panelSeries)
+        renderSeriesGrid(editSeriesSearch.text.toString())
+        if (allSeriesShows.isEmpty()) fetchSeriesCatalog(forceRefresh = false)
+    }
+
+    private fun loadCachedSharedMediaCatalog() {
+        try {
+            applySharedMediaSources(SharedMediaCatalog.readCached(context))
+        } catch (error: Exception) {
+            sharedCatalogLoadError = error.message ?: "Önbellekteki ortak kaynak kataloğu okunamadı."
+        }
+    }
+
+    private fun refreshSharedMediaCatalog(forceLists: Boolean = false) {
+        Thread {
+            try {
+                val sources = SharedMediaCatalog.fetchAndCache(context)
+                mainHandler.post {
+                    sharedCatalogLoadError = null
+                    applySharedMediaSources(sources)
+                    refreshVisibleSharedLists(forceLists)
+                }
+            } catch (error: Exception) {
+                mainHandler.post {
+                    sharedCatalogLoadError = error.message ?: "Ortak kaynak kataloğu indirilemedi."
+                    if (sharedMediaSources.isEmpty()) {
+                        txtSeriesStatus.text = "⚠ Ortak kaynak listesi yüklenemedi. İnternet bağlantısını kontrol edin."
+                        txtSeriesStatus.visibility = View.VISIBLE
+                    }
+                    refreshVisibleSharedLists(forceLists)
+                }
+            }
+        }.start()
+    }
+
+    private fun applySharedMediaSources(sources: List<SharedMediaSource>) {
+        sharedMediaSources.clear()
+        sharedMediaSources.addAll(sources)
+
+        playlists.removeAll { it.isShared }
+        playlists.addAll(
+            sources.filter { it.type == "live" }
+                .map { PlaylistItem(it.name, it.url, isShared = true) }
+        )
+        buildPlaylistChips()
+    }
+
+    private fun refreshVisibleSharedLists(forceRefresh: Boolean) {
+        if (panelFilms.visibility == View.VISIBLE) fetchFilmsCatalog(forceRefresh)
+        if (panelSeries.visibility == View.VISIBLE) fetchSeriesCatalog(forceRefresh)
+        if (panelRadio.visibility == View.VISIBLE) {
+            fetchSharedRadios(forceRefresh)
+        }
+    }
+
+    private fun loadM3uSourceItems(name: String, url: String, forceRefresh: Boolean): List<ProStreamEngine.StreamItem> {
+        val cacheFile = ProStreamEngine.cacheFile(context, url)
+        val cachedText = ProStreamEngine.readCache(cacheFile)
+        val cachedItems = cachedText?.let { ProStreamEngine.parseM3u(it, name) }.orEmpty()
+        if (!forceRefresh && cachedItems.isNotEmpty()) return cachedItems
+
+        return try {
+            val freshText = ProStreamEngine.downloadText(url)
+            val freshItems = ProStreamEngine.parseM3u(freshText, name)
+            if (freshItems.isNotEmpty()) {
+                ProStreamEngine.writeCache(cacheFile, freshText)
+                freshItems
+            } else {
+                cachedItems
+            }
+        } catch (error: Exception) {
+            if (cachedItems.isNotEmpty()) cachedItems
+            else throw IllegalStateException("$name kaynağı indirilemedi.", error)
+        }
+    }
+
+    private fun fetchSharedRadios(forceRefresh: Boolean) {
+        val sources = sharedMediaSources.filter { it.type == "radio" }
+        if (sources.isEmpty()) return
+        Thread {
+            val loaded = mutableListOf<ProStreamEngine.StreamItem>()
+            val failures = mutableListOf<String>()
+            for (source in sources) {
+                try {
+                    loaded.addAll(loadM3uSourceItems(source.name, source.url, forceRefresh))
+                } catch (error: Exception) {
+                    failures.add(error.message ?: source.name)
+                }
+            }
+            mainHandler.post {
+                allRadios.clear()
+                allRadios.addAll(RadioCatalog.defaultStations())
+                allRadios.addAll(loaded)
+                if (panelRadio.visibility == View.VISIBLE) filterRadios(editRadioSearch.text.toString())
+                if (failures.isNotEmpty() && panelRadio.visibility == View.VISIBLE) {
+                    txtRadioStatus.text = "⚠ Bazı ortak radyo listeleri yüklenemedi."
+                }
+            }
+        }.start()
+    }
+
     private fun fetchFilmsCatalog(forceRefresh: Boolean) {
         val url = getProfilePrefs().getString("film_m3u_url", RadioCatalog.DEFAULT_FILM_M3U_URL)
             ?.ifBlank { RadioCatalog.DEFAULT_FILM_M3U_URL } ?: RadioCatalog.DEFAULT_FILM_M3U_URL
+        val sources = (listOf(SharedMediaSource("personal-films", "Sinema", "film", url)) +
+            sharedMediaSources.filter { it.type == "film" })
+            .distinctBy { it.url }
         txtFilmStatus.visibility = View.VISIBLE
         txtFilmStatus.text = "⏳ Sinema arşivi yükleniyor..."
 
         Thread {
-            val cf = ProStreamEngine.cacheFile(context, url)
-            val cached = if (!forceRefresh) ProStreamEngine.readCache(cf) else null
-            if (cached != null) {
-                val parsed = ProStreamEngine.parseM3u(cached, "Sinema")
-                if (parsed.isNotEmpty()) {
-                    mainHandler.post {
-                        allFilms.clear(); allFilms.addAll(parsed)
-                        txtFilmStatus.visibility = View.GONE
-                        filterFilms(editFilmSearch.text.toString())
-                    }
+            val loaded = mutableListOf<ProStreamEngine.StreamItem>()
+            val failures = mutableListOf<String>()
+            for (source in sources) {
+                try {
+                    loaded.addAll(loadM3uSourceItems(source.name, source.url, forceRefresh))
+                } catch (error: Exception) {
+                    failures.add(error.message ?: source.name)
                 }
             }
-            try {
-                val freshText = ProStreamEngine.downloadText(url)
-                val freshList = ProStreamEngine.parseM3u(freshText, "Sinema")
-                if (freshList.isNotEmpty()) {
-                    ProStreamEngine.writeCache(cf, freshText)
-                    mainHandler.post {
-                        allFilms.clear(); allFilms.addAll(freshList)
-                        txtFilmStatus.visibility = View.GONE
-                        filterFilms(editFilmSearch.text.toString())
+            mainHandler.post {
+                allFilms.clear()
+                allFilms.addAll(loaded.distinctBy { it.url })
+                filterFilms(editFilmSearch.text.toString())
+                if (allFilms.isEmpty()) {
+                    txtFilmStatus.text = if (failures.isNotEmpty()) {
+                        "⚠ Film kaynakları yüklenemedi. İnterneti veya Ayarlar > Sinema linkini kontrol edin."
+                    } else {
+                        "⚠ Film listesi boş."
                     }
-                } else if (cached == null) {
-                    mainHandler.post { txtFilmStatus.text = "⚠ Film listesi boş." }
-                }
-            } catch (_: Exception) {
-                if (cached == null) {
-                    mainHandler.post { txtFilmStatus.text = "⚠ Film listesi indirilemedi. İnterneti veya Ayarlar > Sinema linkini kontrol edin." }
+                    txtFilmStatus.visibility = View.VISIBLE
+                } else if (failures.isNotEmpty()) {
+                    txtFilmStatus.text = "⚠ Bazı film listeleri yüklenemedi; erişilebilen kaynaklar gösteriliyor."
+                    txtFilmStatus.visibility = View.VISIBLE
+                } else {
+                    txtFilmStatus.visibility = View.GONE
                 }
             }
         }.start()
+    }
+
+    private fun fetchSeriesCatalog(forceRefresh: Boolean) {
+        val sources = sharedMediaSources.filter { it.type == "series" }
+        if (sources.isEmpty()) {
+            allSeriesShows.clear()
+            seriesAdapterFiltered.clear()
+            txtSeriesStatus.text = if (sharedCatalogLoadError != null) {
+                "⚠ Ortak kaynak kataloğu yüklenemedi."
+            } else {
+                "Dizi kaynağı henüz eklenmedi. Yönetici, yetkili M3U dosyasını katalogdaki 'series' türüyle ekleyebilir."
+            }
+            txtSeriesStatus.visibility = View.VISIBLE
+            renderSeriesGrid(editSeriesSearch.text.toString())
+            return
+        }
+
+        txtSeriesStatus.text = "⏳ Dizi kaynakları yükleniyor..."
+        txtSeriesStatus.visibility = View.VISIBLE
+        Thread {
+            val loaded = mutableListOf<ProStreamEngine.StreamItem>()
+            val failures = mutableListOf<String>()
+            for (source in sources) {
+                try {
+                    loaded.addAll(loadM3uSourceItems(source.name, source.url, forceRefresh))
+                } catch (error: Exception) {
+                    failures.add(error.message ?: source.name)
+                }
+            }
+            val shows = groupSeriesShows(loaded.distinctBy { it.url })
+            mainHandler.post {
+                allSeriesShows.clear()
+                allSeriesShows.addAll(shows)
+                renderSeriesGrid(editSeriesSearch.text.toString())
+                if (shows.isEmpty()) {
+                    txtSeriesStatus.text = if (failures.isNotEmpty()) {
+                        "⚠ Dizi kaynakları yüklenemedi. İnternet bağlantısını ve M3U bağlantılarını kontrol edin."
+                    } else {
+                        "⚠ Dizi listelerinde bölüm bulunamadı."
+                    }
+                    txtSeriesStatus.visibility = View.VISIBLE
+                } else if (failures.isNotEmpty()) {
+                    txtSeriesStatus.text = "⚠ Bazı dizi listeleri yüklenemedi; erişilebilenler gösteriliyor."
+                    txtSeriesStatus.visibility = View.VISIBLE
+                } else {
+                    txtSeriesStatus.visibility = View.GONE
+                }
+            }
+        }.start()
+    }
+
+    private fun groupSeriesShows(items: List<ProStreamEngine.StreamItem>): List<SeriesShow> {
+        val episodePattern = Regex("""(?i)(\d+)\s*\.\s*Sezon\s*(\d+)\s*\.\s*Bölüm""")
+        val groups = LinkedHashMap<String, MutableList<SeriesEpisode>>()
+        val posters = HashMap<String, String>()
+        for (item in items) {
+            val hasExplicitShowName = item.name.contains("**")
+            val itemNameHasEpisode = episodePattern.containsMatchIn(item.name)
+            val showTitle = when {
+                hasExplicitShowName -> item.name.substringBefore("**").trim()
+                itemNameHasEpisode && item.group.isNotBlank() && item.group != "Genel" -> item.group.trim()
+                else -> item.name.trim()
+            }
+            if (showTitle.isEmpty()) continue
+            val suffix = if (hasExplicitShowName) item.name.substringAfter("**", "").trim() else item.name.trim()
+            val match = episodePattern.find(suffix)
+            val season = match?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 1
+            val episode = match?.groupValues?.getOrNull(2)?.toIntOrNull()
+                ?: (groups[showTitle.lowercase(Locale.ROOT)]?.count { it.season == season } ?: 0) + 1
+            val label = suffix.ifEmpty { item.name }
+            val key = showTitle.lowercase(Locale.ROOT)
+            groups.getOrPut(key) { mutableListOf() }.add(SeriesEpisode(item, season, episode, label))
+            if (item.logo.isNotBlank()) posters.putIfAbsent(key, item.logo)
+        }
+        return groups.map { (key, episodes) ->
+            val first = episodes.first().item
+            val title = when {
+                first.name.contains("**") -> first.name.substringBefore("**").trim()
+                episodePattern.containsMatchIn(first.name) && first.group.isNotBlank() && first.group != "Genel" -> first.group.trim()
+                else -> first.name.trim()
+            }
+            SeriesShow(title, posters[key].orEmpty(), episodes.sortedWith(compareBy<SeriesEpisode> { it.season }.thenBy { it.episode }))
+        }.sortedBy { it.title.lowercase(Locale.ROOT) }
+    }
+
+    private fun renderSeriesGrid(query: String) {
+        val normalized = query.trim().lowercase(Locale("tr"))
+        seriesAdapterFiltered.clear()
+        seriesAdapterFiltered.addAll(allSeriesShows.filter {
+            normalized.isEmpty() || it.title.lowercase(Locale("tr")).contains(normalized)
+        })
+        if (seriesAdapter == null) {
+            seriesAdapter = object : ArrayAdapter<SeriesShow>(context, R.layout.item_film_card, seriesAdapterFiltered) {
+                override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                    val view = convertView ?: LayoutInflater.from(context).inflate(R.layout.item_film_card, parent, false)
+                    val show = seriesAdapterFiltered[position]
+                    val imgPoster = view.findViewById(R.id.imgFilmPoster) as ImageView
+                    val txtTitle = view.findViewById(R.id.txtFilmTitle) as TextView
+                    val txtGroup = view.findViewById(R.id.txtFilmGroup) as TextView
+                    val txtBadge = view.findViewById(R.id.txtFilmBadge) as TextView
+                    Glide.with(imgPoster).clear(imgPoster)
+                    imgPoster.setImageDrawable(AppIcons.createIcon(context, "series"))
+                    if (show.poster.isNotEmpty()) {
+                        Glide.with(imgPoster).load(show.poster).override(240, 360)
+                            .dontAnimate().diskCacheStrategy(DiskCacheStrategy.AUTOMATIC).into(imgPoster)
+                    }
+                    txtTitle.text = show.title
+                    txtGroup.text = "${show.episodes.map { it.season }.distinct().size} sezon • ${show.episodes.size} bölüm"
+                    txtBadge.text = "DİZİ"
+                    return view
+                }
+            }
+            gridSeries.adapter = seriesAdapter
+        } else {
+            seriesAdapter?.notifyDataSetChanged()
+        }
+    }
+
+    private fun showSeriesSeasonPicker(show: SeriesShow) {
+        val seasons = show.episodes.map { it.season }.distinct().sorted()
+        val labels = seasons.map { "$it. Sezon" }.toTypedArray()
+        AlertDialog.Builder(context)
+            .setTitle(show.title)
+            .setItems(labels) { _, index ->
+                if (index in seasons.indices) showSeriesEpisodePicker(show, seasons[index])
+            }
+            .showSafely(context)
+    }
+
+    private fun showSeriesEpisodePicker(show: SeriesShow, season: Int) {
+        val episodes = show.episodes.filter { it.season == season }
+        val labels = episodes.map { episode ->
+            val episodeLabel = episode.label.ifEmpty { "${episode.episode}. Bölüm" }
+            if (episodeLabel.contains("Bölüm", ignoreCase = true)) episodeLabel
+            else "${episode.episode}. Bölüm • $episodeLabel"
+        }.toTypedArray()
+        AlertDialog.Builder(context)
+            .setTitle("${show.title} • $season. Sezon")
+            .setItems(labels) { _, index ->
+                episodes.getOrNull(index)?.let { playFilmItem(it.item, isSeries = true) }
+            }
+            .showSafely(context)
     }
 
     private fun showFilmCategoryPicker() {
@@ -3051,7 +3387,8 @@ class KokpitController(private val context: Context, private val rootView: View)
                     filmTriedHls = true
                     startFilmAttempt(item, forceHls = true)
                 } else {
-                    Toast.makeText(context, "Film açılamadı: ${item.name}", Toast.LENGTH_SHORT).show()
+                    val mediaType = if (isSeriesPlayback) "Bölüm" else "Film"
+                    Toast.makeText(context, "$mediaType açılamadı: ${item.name}", Toast.LENGTH_SHORT).show()
                 }
             }
         })
@@ -3060,21 +3397,37 @@ class KokpitController(private val context: Context, private val rootView: View)
         return p
     }
 
-    private fun playFilmItem(item: ProStreamEngine.StreamItem) {
+    private fun playFilmItem(item: ProStreamEngine.StreamItem, isSeries: Boolean = false) {
+        isSeriesPlayback = isSeries
+        moveFilmPlayerTo(if (isSeries) panelSeries else panelFilms)
         currentFilmItem = item
-        txtFilmPlayingTitle.text = "🎬 ${item.name}"
+        txtFilmPlayingTitle.text = "${if (isSeries) "📺" else "🎬"} ${item.name}"
         syncVolumeUi()
         workspaceTopBar.visibility = View.GONE; topBarDivider.visibility = View.GONE
         setWorkspaceSidebarVisible(false)
-        filmBrowserLayout.visibility = View.GONE
+        filmBrowserLayout.visibility = if (isSeries) View.VISIBLE else View.GONE
+        seriesBrowserLayout.visibility = if (isSeries) View.GONE else View.VISIBLE
         filmPlayerContainer.visibility = View.VISIBLE
         filmTopOverlay.visibility = View.VISIBLE
         filmPlayerView.showController()
-        carMediaSession?.updatePlayback(true, item.name, "Sinema • ${item.group}")
+        carMediaSession?.updatePlayback(true, item.name, "${if (isSeries) "Diziler" else "Sinema"} • ${item.group}")
 
         val hls = ProStreamEngine.looksHls(item.url)
         filmTriedHls = hls
         startFilmAttempt(item, forceHls = hls)
+    }
+
+    private fun moveFilmPlayerTo(target: ViewGroup) {
+        val currentParent = filmPlayerContainer.parent as? ViewGroup
+        if (currentParent === target) return
+        currentParent?.removeView(filmPlayerContainer)
+        target.addView(
+            filmPlayerContainer,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
     }
 
     private fun startFilmAttempt(item: ProStreamEngine.StreamItem, forceHls: Boolean) {
@@ -3092,7 +3445,15 @@ class KokpitController(private val context: Context, private val rootView: View)
         filmPlayer?.stop(); filmPlayer?.clearMediaItems()
         carMediaSession?.setInactive()
         filmPlayerContainer.visibility = View.GONE
-        filmBrowserLayout.visibility = View.VISIBLE
+        if (isSeriesPlayback) {
+            moveFilmPlayerTo(panelFilms)
+            seriesBrowserLayout.visibility = View.VISIBLE
+            panelSeries.visibility = View.VISIBLE
+        } else {
+            moveFilmPlayerTo(panelFilms)
+            filmBrowserLayout.visibility = View.VISIBLE
+        }
+        isSeriesPlayback = false
         workspaceTopBar.visibility = View.VISIBLE; topBarDivider.visibility = View.VISIBLE
         setWorkspaceSidebarVisible(false)
         btnToggleSidebar.visibility = View.VISIBLE
@@ -3151,6 +3512,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         setWorkspaceSidebarVisible(false)
         syncVolumeUi()
         animateSmoothEntry(panelRadio)
+        fetchSharedRadios(forceRefresh = false)
         filterRadios(editRadioSearch.text.toString())
         if (filteredRadios.isNotEmpty()) {
             val lastUrl = getProfilePrefs().getString("last_radio_url", "") ?: ""
@@ -3332,6 +3694,10 @@ class KokpitController(private val context: Context, private val rootView: View)
         radioAdapter?.notifyDataSetChanged()
         carMediaSession?.updatePlayback(true, st.name, "Radyo • ${st.group}")
 
+        radioHttpFactory.setUserAgent(st.userAgent.ifEmpty { ProStreamEngine.DEFAULT_UA })
+        val headers = HashMap<String, String>()
+        if (st.referer.isNotEmpty()) headers["Referer"] = st.referer
+        radioHttpFactory.setDefaultRequestProperties(headers)
         val p = ensureRadioPlayer()
         val hls = ProStreamEngine.looksHls(st.url)
         p.setMediaSource(ProStreamEngine.buildMediaSource(context, radioHttpFactory, st.url, hls))
@@ -3410,7 +3776,8 @@ class KokpitController(private val context: Context, private val rootView: View)
         isFullscreen = full
         val vis = if (full) View.GONE else View.VISIBLE
         workspaceTopBar.visibility = vis; topBarDivider.visibility = vis
-        setWorkspaceSidebarVisible(!full && currentAppId != "settings" && currentAppId != "tv" && currentAppId != "iptv" && currentAppId != "films")
+        setWorkspaceSidebarVisible(!full && currentAppId != "settings" && currentAppId != "tv" &&
+            currentAppId != "iptv" && currentAppId != "films" && currentAppId != "series")
         tvTopBar.visibility = vis
         playerBottomBar.visibility = vis
         tvManosBottomBar.visibility = vis
@@ -3430,8 +3797,13 @@ class KokpitController(private val context: Context, private val rootView: View)
 
     private fun showFullscreenHud() {
         if (!isFullscreen) return
+        if (carKeyboard.visibility == View.VISIBLE || editChannelSearch.hasFocus()) {
+            hideFullscreenHud()
+            return
+        }
         syncVolumeUi()
         updateFullscreenHud()
+        btnExitFullscreen.visibility = View.VISIBLE
         tvFullscreenHud.visibility = View.VISIBLE
         mainHandler.removeCallbacks(hideHudRunnable)
         mainHandler.postDelayed(hideHudRunnable, 4500)
@@ -3440,6 +3812,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     private fun hideFullscreenHud() {
         mainHandler.removeCallbacks(hideHudRunnable)
         tvFullscreenHud.visibility = View.GONE
+        btnExitFullscreen.visibility = View.GONE
     }
 
     private fun updateFullscreenHud() {
@@ -3776,7 +4149,7 @@ class KokpitController(private val context: Context, private val rootView: View)
 
     private fun savePlaylists() {
         val arr = JSONArray()
-        for (item in playlists) {
+        for (item in playlists.filterNot { it.isShared }) {
             val o = JSONObject(); o.put("name", item.name); o.put("url", item.url); arr.put(o)
         }
         getProfilePrefs().edit().putString("m3u_playlists_json", arr.toString()).apply()
@@ -3903,8 +4276,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     private fun renderSettingsPlaylists() {
         val pack = currentPack()
         settingsPlaylistsContainer.removeAllViews()
-        for (i in playlists.indices) {
-            val item = playlists[i]
+        for (item in playlists.filterNot { it.isShared }) {
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 setPadding(18, 12, 14, 12)
@@ -3927,7 +4299,7 @@ class KokpitController(private val context: Context, private val rootView: View)
                         .setTitle("Listeyi Sil")
                         .setMessage("'${item.name}' listesini silmek istediğinize emin misiniz?")
                         .setPositiveButton("Evet, Sil") { _, _ ->
-                            playlists.removeAt(i); savePlaylists(); renderSettingsPlaylists()
+                            playlists.remove(item); savePlaylists(); renderSettingsPlaylists()
                             Toast.makeText(context, "${item.name} silindi.", Toast.LENGTH_SHORT).show()
                         }
                         .setNegativeButton("İptal", null)
