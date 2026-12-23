@@ -25,7 +25,7 @@ import java.util.concurrent.TimeUnit
 class LicenseManager(private val context: Context) {
 
     companion object {
-        const val ADMIN_EMAIL = "osmantopuz92@gmail.com"
+        const val ADMIN_EMAIL = "osmantopuz92fb@gmail.com"
 
         // DİKKAT: Buraya yalnızca Code.gs içindeki yeni CLIENT_API_TOKEN değerini yaz.
         // ADMIN_SECRET ve SERVER_HMAC_SECRET kesinlikle APK içine yazılmaz!
