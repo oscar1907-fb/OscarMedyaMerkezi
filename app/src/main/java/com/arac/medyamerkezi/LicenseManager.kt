@@ -39,6 +39,7 @@ class LicenseManager(private val context: Context) {
 
         const val DEFAULT_REMOTE_CONFIG_URL =
             "https://raw.githubusercontent.com/bkmlojfiloyonetimi-gif/AracMedya-Yayin/main/remote_config.json"
+        const val DEFAULT_KOKPIT_URL = "https://veloce-auto.ai.studio"
         const val DEFAULT_LICENSE_API_URL =
             "https://script.google.com/macros/s/AKfycby_9IjEmUpSUTvjEYwFG_wD14_Z2G-bCK35x7nj7P0Jdx6_9T-c2TYNIAUI6k8od_z7/exec"
 
@@ -447,6 +448,19 @@ class LicenseManager(private val context: Context) {
         return globalPrefs().getString("global_app_name", "MEDIA CAR")?.takeIf { it.isNotBlank() } ?: "MEDIA CAR"
     }
 
+    fun getKokpitUrl(): String =
+        globalPrefs().getString("global_kokpit_url", DEFAULT_KOKPIT_URL)
+            ?.takeIf { it.startsWith("https://", true) || it.startsWith("http://", true) }
+            ?: DEFAULT_KOKPIT_URL
+
+    fun setKokpitUrl(url: String): Boolean {
+        if (!requireAdmin()) return false
+        val clean = url.trim()
+        if (!clean.startsWith("https://", true) && !clean.startsWith("http://", true)) return false
+        globalPrefs().edit().putString("global_kokpit_url", clean).apply()
+        return true
+    }
+
     fun setAppName(newName: String): Boolean {
         if (!requireAdmin()) return false
         val clean = newName.trim()
@@ -481,6 +495,16 @@ class LicenseManager(private val context: Context) {
                 if (remoteName.isNotEmpty() && remoteName != getAppName()) {
                     editor.putString("global_app_name", remoteName)
                     changed = true
+                }
+
+                val remoteKokpitUrl = json.optString("kokpitUrl", "").trim()
+                if (remoteKokpitUrl.startsWith("https://", ignoreCase = true) ||
+                    remoteKokpitUrl.startsWith("http://", ignoreCase = true)
+                ) {
+                    if (remoteKokpitUrl != getKokpitUrl()) {
+                        editor.putString("global_kokpit_url", remoteKokpitUrl)
+                        changed = true
+                    }
                 }
 
                 val adminsArr = json.optJSONArray("adminEmails")
