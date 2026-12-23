@@ -3,8 +3,23 @@
     android:id="@+id/seriesRowRoot"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="vertical"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
     android:padding="12dp">
+
+    <ImageView
+        android:id="@+id/imgSeriesRowPoster"
+        android:layout_width="56dp"
+        android:layout_height="72dp"
+        android:layout_marginEnd="10dp"
+        android:background="#1E293B"
+        android:scaleType="centerCrop" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical">
 
     <TextView
         android:id="@+id/txtSeriesRowTitle"
@@ -23,4 +38,5 @@
         android:singleLine="true"
         android:ellipsize="end"
         android:textSize="10sp" />
+    </LinearLayout>
 </LinearLayout>
