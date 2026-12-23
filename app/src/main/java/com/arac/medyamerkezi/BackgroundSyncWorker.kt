@@ -37,18 +37,18 @@ class BackgroundSyncWorker(
 ) : Worker(appContext, workerParams) {
 
     companion object {
-        private const val PERIODIC_WORK_NAME = "AracMedya_PeriodicSync_V3"
-        private const val IMMEDIATE_WORK_NAME = "AracMedya_ImmediateSync_V3"
-        const val CHANNEL_ID = "aracmedya_heads_up_v2"
+        private const val PERIODIC_WORK_NAME = "Oscar_PeriodicSync_V3"
+        private const val IMMEDIATE_WORK_NAME = "Oscar_ImmediateSync_V3"
+        const val CHANNEL_ID = "oscar_heads_up_v3"
         private const val NOTIF_ID_ANNOUNCEMENT = 4101
         private const val NOTIF_ID_UPDATE = 4102
 
         private const val DUYURU_API_URL =
-            "https://api.github.com/repos/bkmlojfiloyonetimi-gif/AracMedya-Yayin/contents/duyuru.json"
+            "https://api.github.com/repos/oscar1907-fb/OscarMedya-Yayin/contents/duyuru.json"
         private const val DUYURU_RAW_URL =
-            "https://raw.githubusercontent.com/bkmlojfiloyonetimi-gif/AracMedya-Yayin/main/duyuru.json"
+            "https://raw.githubusercontent.com/oscar1907-fb/OscarMedya-Yayin/main/duyuru.json"
         private const val RELEASE_API_URL =
-            "https://api.github.com/repos/bkmlojfiloyonetimi-gif/AracMedya-Yayin/releases/latest"
+            "https://api.github.com/repos/oscar1907-fb/OscarMedya-Yayin/releases/latest"
 
         fun canPostNotifications(context: Context): Boolean {
             if (Build.VERSION.SDK_INT >= 33 &&
@@ -63,26 +63,26 @@ class BackgroundSyncWorker(
         fun ensureNotificationChannel(context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                if (nm.getNotificationChannel(CHANNEL_ID) == null) {
+                val existingChannel = nm.getNotificationChannel(CHANNEL_ID)
+                val channel = existingChannel ?: NotificationChannel(
+                    CHANNEL_ID,
+                    "Oscar Duyuru ve Güncelleme Uyarıları",
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
                     val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
                     val audioAttrs = AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_NOTIFICATION)
                         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                         .build()
-                    val channel = NotificationChannel(
-                        CHANNEL_ID,
-                        "Duyuru ve Güncelleme Uyarıları",
-                        NotificationManager.IMPORTANCE_HIGH
-                    ).apply {
-                        description = "Uygulama kapalıyken ekranın üstünden açılan duyuru ve güncelleme bildirimleri"
-                        enableLights(true)
-                        enableVibration(true)
-                        vibrationPattern = longArrayOf(0L, 250L, 150L, 250L)
-                        lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-                        setSound(soundUri, audioAttrs)
-                    }
-                    nm.createNotificationChannel(channel)
+                    enableLights(true)
+                    enableVibration(true)
+                    vibrationPattern = longArrayOf(0L, 250L, 150L, 250L)
+                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                    setSound(soundUri, audioAttrs)
                 }
+                channel.name = "Oscar Duyuru ve Güncelleme Uyarıları"
+                channel.description = "Oscar duyuru ve güncelleme bildirimleri"
+                nm.createNotificationChannel(channel)
             }
         }
 
@@ -130,7 +130,7 @@ class BackgroundSyncWorker(
     }
 
     private fun syncPrefs() =
-        applicationContext.getSharedPreferences("AracMedya_BackgroundSync", Context.MODE_PRIVATE)
+        applicationContext.getSharedPreferences("Oscar_BackgroundSync", Context.MODE_PRIVATE)
 
     override fun doWork(): Result {
         if (!canPostNotifications(applicationContext)) {
@@ -148,7 +148,7 @@ class BackgroundSyncWorker(
                 connectTimeout = 7000
                 readTimeout = 7000
                 setRequestProperty("Accept", "application/vnd.github.raw+json")
-                setRequestProperty("User-Agent", "AracMedyaMerkezi")
+                setRequestProperty("User-Agent", "Oscar-Android")
                 setRequestProperty("Cache-Control", "no-cache")
             }
             if (apiConn.responseCode == 200) {
@@ -220,7 +220,7 @@ class BackgroundSyncWorker(
                 connectTimeout = 7000
                 readTimeout = 7000
                 setRequestProperty("Accept", "application/vnd.github+json")
-                setRequestProperty("User-Agent", "AracMedyaMerkezi")
+                setRequestProperty("User-Agent", "Oscar-Android")
             }
             if (conn.responseCode != 200) return
             val body = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
@@ -238,7 +238,7 @@ class BackgroundSyncWorker(
                 notifId = NOTIF_ID_UPDATE,
                 title = "🚀 Yeni Güncelleme Hazır ($verLabel)",
                 shortText = "Uygulamayı doğrudan güncellemek için dokunun.",
-                expandedText = "Araç Medya Merkezi $verLabel sürümü yayınlandı. Verileriniz ve lisansınız korunarak uygulama içinden güncellemek için dokunun."
+                expandedText = "Oscar $verLabel sürümü yayınlandı. Verileriniz ve lisansınız korunarak Google Play Store'dan güncellemek için dokunun."
             )
             if (posted) {
                 syncPrefs().edit().putLong("last_notified_ver_code", remoteCode).apply()
@@ -271,7 +271,7 @@ class BackgroundSyncWorker(
         val pendingIntent = PendingIntent.getActivity(applicationContext, notifId, launchIntent, piFlags)
 
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_modern)
+            .setSmallIcon(R.drawable.ic_launcher_oscar)
             .setContentTitle(title)
             .setContentText(shortText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(expandedText))

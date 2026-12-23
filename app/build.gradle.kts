@@ -10,7 +10,7 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.arac.medyamerkezi"
+        applicationId = "com.oscar.medya"
         minSdk = 26
         targetSdk = 34
         versionCode = buildRunNumber

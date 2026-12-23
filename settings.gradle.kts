@@ -13,5 +13,5 @@ dependencyResolutionManagement {
         maven { url = uri("https://jitpack.io") }
     }
 }
-rootProject.name = "AracMedyaMerkezi"
-include(":app", ":kurulum")
+rootProject.name = "Oscar"
+include(":app")

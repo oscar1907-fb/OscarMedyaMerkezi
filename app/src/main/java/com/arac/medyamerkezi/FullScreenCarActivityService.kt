@@ -82,7 +82,7 @@ class FullScreenCarActivityService : CarAppService() {
             try {
                 carContext.getCarService(AppManager::class.java).setSurfaceCallback(this)
             } catch (error: SecurityException) {
-                Log.e("AracMedya", "Android Auto yüzey erişim izni alınamadı.", error)
+                Log.e("Oscar", "Android Auto yüzey erişim izni alınamadı.", error)
             }
             lifecycle.addObserver(object : DefaultLifecycleObserver {
                 override fun onDestroy(owner: LifecycleOwner) {
@@ -95,7 +95,7 @@ class FullScreenCarActivityService : CarAppService() {
             val homeAction = Action.Builder()
                 .setIcon(
                     CarIcon.Builder(
-                        IconCompat.createWithResource(getCarContext(), R.drawable.ic_launcher_modern)
+                        IconCompat.createWithResource(getCarContext(), R.drawable.ic_launcher_oscar)
                     ).build()
                 )
                 .setOnClickListener {
@@ -142,7 +142,7 @@ class FullScreenCarActivityService : CarAppService() {
                         handler.post { controller?.resumeMediaAfterSurfaceRestored() }
                         return
                     } catch (error: Exception) {
-                        Log.w("AracMedya", "Araç ekranı boyutu güncellenemedi; arayüz yeniden oluşturulacak.", error)
+                        Log.w("Oscar", "Araç ekranı boyutu güncellenemedi; arayüz yeniden oluşturulacak.", error)
                     }
                 }
 
@@ -153,7 +153,7 @@ class FullScreenCarActivityService : CarAppService() {
                 val displayManager = getCarContext()
                     .getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
                 display = displayManager.createVirtualDisplay(
-                    "AracMedyaTamEkran",
+                    "OscarFullScreen",
                     width,
                     height,
                     dpi,
@@ -222,7 +222,7 @@ class FullScreenCarActivityService : CarAppService() {
                 )
                 controller?.resumeMediaAfterSurfaceRestored()
             } catch (error: Exception) {
-                Log.e("AracMedya", "Tam ekran araç arayüzü başlatılamadı.", error)
+                Log.e("Oscar", "Tam ekran araç arayüzü başlatılamadı.", error)
                 release()
                 CarToast.makeText(
                     getCarContext(),

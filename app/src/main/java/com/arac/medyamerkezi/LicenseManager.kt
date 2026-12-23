@@ -25,7 +25,7 @@ import java.util.concurrent.TimeUnit
 class LicenseManager(private val context: Context) {
 
     companion object {
-        const val ADMIN_EMAIL = "bkmlojfiloyonetimi@gmail.com"
+        const val ADMIN_EMAIL = "osmantopuz92@gmail.com"
 
         // DİKKAT: Buraya yalnızca Code.gs içindeki yeni CLIENT_API_TOKEN değerini yaz.
         // ADMIN_SECRET ve SERVER_HMAC_SECRET kesinlikle APK içine yazılmaz!
@@ -38,7 +38,7 @@ class LicenseManager(private val context: Context) {
         private const val CLOUD_RETRY_INTERVAL_MS = 30_000L // 30 sn hızlı tekrar deneme
 
         const val DEFAULT_REMOTE_CONFIG_URL =
-            "https://raw.githubusercontent.com/bkmlojfiloyonetimi-gif/AracMedya-Yayin/main/remote_config.json"
+            "https://raw.githubusercontent.com/oscar1907-fb/OscarMedya-Yayin/main/remote_config.json"
         const val DEFAULT_KOKPIT_URL = "https://veloce-auto.ai.studio"
         const val DEFAULT_LICENSE_API_URL =
             "https://script.google.com/macros/s/AKfycby_9IjEmUpSUTvjEYwFG_wD14_Z2G-bCK35x7nj7P0Jdx6_9T-c2TYNIAUI6k8od_z7/exec"
@@ -48,6 +48,9 @@ class LicenseManager(private val context: Context) {
 
         @Volatile
         private var lastAdminListCloudSyncMs = 0L
+
+        @Volatile
+        private var transientLoggedInEmail: String? = null
     }
 
     data class GeneratedLicense(
@@ -73,10 +76,10 @@ class LicenseManager(private val context: Context) {
     )
 
     private fun globalPrefs(): SharedPreferences =
-        context.getSharedPreferences("AracMedya_SecureGlobal", Context.MODE_PRIVATE)
+        context.getSharedPreferences("Oscar_SecureGlobal", Context.MODE_PRIVATE)
 
     private fun userPrefs(email: String): SharedPreferences = context.getSharedPreferences(
-        "AracMedya_Lic_${email.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "_")}",
+        "Oscar_Lic_${email.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "_")}",
         Context.MODE_PRIVATE
     )
 
@@ -106,25 +109,99 @@ class LicenseManager(private val context: Context) {
 
     fun getLoggedInEmail(): String? {
         val mail = globalPrefs().getString("logged_in_email", null)?.trim()
-        return if (mail.isNullOrEmpty()) null else mail
+        return if (!mail.isNullOrEmpty()) mail else transientLoggedInEmail
     }
 
-    fun setLoggedInEmail(email: String) {
+    fun isRememberLoginEnabled(): Boolean = globalPrefs().getBoolean("remember_login", true)
+
+    fun setRememberLoginEnabled(remember: Boolean) {
+        val prefs = globalPrefs()
+        val editor = prefs.edit().putBoolean("remember_login", remember)
+        if (remember) {
+            transientLoggedInEmail?.let { editor.putString("logged_in_email", it) }
+        } else {
+            editor.remove("logged_in_email")
+        }
+        editor.apply()
+    }
+
+    fun setLoggedInEmail(email: String, remember: Boolean = isRememberLoginEnabled()) {
         val clean = email.trim().lowercase(Locale.ROOT)
-        globalPrefs().edit().putString("logged_in_email", clean).apply()
+        transientLoggedInEmail = clean
+        globalPrefs().edit()
+            .putBoolean("remember_login", remember)
+            .apply {
+                if (remember) putString("logged_in_email", clean) else remove("logged_in_email")
+            }
+            .apply()
         ensureTrialStarted(clean)
         lastActiveKeyCloudCheckMs = 0L
         lastAdminListCloudSyncMs = 0L
         if (isAdmin(clean) && getAdminSecret().isNotEmpty()) {
             syncAdminListFromCloudAsync(force = true)
         }
+        reportOpenTelemetryIfDue(clean)
     }
 
     fun logout() {
+        transientLoggedInEmail = null
         globalPrefs().edit()
             .remove("logged_in_email")
             .remove("admin_api_secret")
             .apply()
+    }
+
+    fun reportLaunchTelemetry() {
+        val prefs = globalPrefs()
+        val currentVersion = try {
+            val info = context.packageManager.getPackageInfo(context.packageName, 0)
+            if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+        } catch (_: Exception) {
+            0L
+        }
+        val previousVersion = prefs.getLong("telemetry_version_code", 0L)
+        val event = when {
+            previousVersion == 0L -> "INSTALL"
+            previousVersion != currentVersion -> "UPDATE"
+            else -> null
+        }
+        if (currentVersion > 0L) prefs.edit().putLong("telemetry_version_code", currentVersion).apply()
+        if (event != null) sendTelemetry(event, getLoggedInEmail())
+        getLoggedInEmail()?.let(::reportOpenTelemetryIfDue)
+    }
+
+    private fun reportOpenTelemetryIfDue(email: String) {
+        val prefs = globalPrefs()
+        val today = java.util.concurrent.TimeUnit.MILLISECONDS.toDays(System.currentTimeMillis())
+        if (prefs.getLong("telemetry_open_day", -1L) == today) return
+        prefs.edit().putLong("telemetry_open_day", today).apply()
+        sendTelemetry("OPEN", email)
+    }
+
+    private fun sendTelemetry(event: String, email: String?) {
+        Thread {
+            try {
+                val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
+                val versionCode = if (android.os.Build.VERSION.SDK_INT >= 28) {
+                    packageInfo.longVersionCode
+                } else {
+                    packageInfo.versionCode.toLong()
+                }
+                val payload = JSONObject().apply {
+                    put("token", CLIENT_API_TOKEN)
+                    put("action", "telemetry")
+                    put("event", event)
+                    put("email", email.orEmpty())
+                    put("deviceId", getDeviceId())
+                    put("versionName", packageInfo.versionName.orEmpty())
+                    put("versionCode", versionCode)
+                    put("deviceModel", "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim())
+                }
+                httpPostJsonFollowRedirects(getLicenseApiUrl(), payload)
+            } catch (_: Exception) {
+                // Telemetry must never affect the app's UI or startup.
+            }
+        }.start()
     }
 
     fun getAdminEmails(): List<String> {
@@ -445,7 +522,7 @@ class LicenseManager(private val context: Context) {
     // MERKEZİ BULUT SENKRONİZASYONU (UYGULAMA ADI + YAYIN AYARLARI)
     // =========================================================
     fun getAppName(): String {
-        return globalPrefs().getString("global_app_name", "MEDIA CAR")?.takeIf { it.isNotBlank() } ?: "MEDIA CAR"
+        return globalPrefs().getString("global_app_name", "Oscar")?.takeIf { it.isNotBlank() } ?: "Oscar"
     }
 
     fun getKokpitUrl(): String =
@@ -561,7 +638,7 @@ class LicenseManager(private val context: Context) {
         }
         onDone(
             true,
-            "Yerel ad güncellendi. Tüm telefonlarda değişmesi için AracMedya-Yayin deposundaki remote_config.json dosyasını güncelleyin."
+            "Yerel ad güncellendi. Tüm telefonlarda değişmesi için Oscar yayın deposundaki remote_config.json dosyasını güncelleyin."
         )
     }
 

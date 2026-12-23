@@ -27,7 +27,7 @@ object ScreenMirrorManager {
         if (width <= 0 || height <= 0) return
         virtualDisplay?.release()
         virtualDisplay = proj.createVirtualDisplay(
-            "AracMedyaMirror",
+            "OscarMirror",
             width,
             height,
             densityDpi,
@@ -68,7 +68,7 @@ class MirrorService : Service() {
         }
 
         val notification = Notification.Builder(this, channelId)
-            .setContentTitle("Araç Medya Ekran Yansıtma")
+            .setContentTitle("Oscar Ekran Yansıtma")
             .setContentText("Telefon ekranı araç kokpitine yansıtılıyor.")
             .setSmallIcon(android.R.drawable.ic_media_play)
             .build()

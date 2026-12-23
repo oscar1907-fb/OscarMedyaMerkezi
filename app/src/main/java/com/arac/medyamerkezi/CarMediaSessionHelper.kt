@@ -20,7 +20,7 @@ class CarMediaSessionHelper(
 ) {
 
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val session: MediaSession = MediaSession(context.applicationContext, "AracMedyaSession")
+    private val session: MediaSession = MediaSession(context.applicationContext, "OscarMediaSession")
 
     private val supportedActions: Long =
         PlaybackState.ACTION_PLAY or

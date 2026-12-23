@@ -28,7 +28,7 @@ import java.net.URL
 object AnnouncementManager {
 
     private const val DUYURU_URL =
-        "https://bkmlojfiloyonetimi-gif.github.io/AracMedya-Yayin/duyuru.json"
+        "https://oscar1907-fb.github.io/OscarMedya-Yayin/duyuru.json"
     private val mainHandler = Handler(Looper.getMainLooper())
 
     data class Announcement(
@@ -40,7 +40,7 @@ object AnnouncementManager {
     )
 
     private fun prefs(context: Context) =
-        context.getSharedPreferences("AracMedya_Announcements", Context.MODE_PRIVATE)
+        context.getSharedPreferences("Oscar_Announcements", Context.MODE_PRIVATE)
 
     fun hasUnread(context: Context, id: String): Boolean {
         val lastSeen = prefs(context).getString("last_seen_id", "") ?: ""

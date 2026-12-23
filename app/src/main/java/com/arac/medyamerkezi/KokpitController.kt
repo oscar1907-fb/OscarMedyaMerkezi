@@ -51,6 +51,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.GridView
@@ -373,8 +374,6 @@ class KokpitController(private val context: Context, private val rootView: View)
     private val btnFixHealthNotif = rootView.findViewById(R.id.btnFixHealthNotif) as Button
     private val txtHealthBattery = rootView.findViewById(R.id.txtHealthBattery) as TextView
     private val btnFixHealthBattery = rootView.findViewById(R.id.btnFixHealthBattery) as Button
-    private val txtHealthKurulum = rootView.findViewById(R.id.txtHealthKurulum) as TextView
-    private val btnFixHealthKurulum = rootView.findViewById(R.id.btnFixHealthKurulum) as Button
     private val cardMaintenance = rootView.findViewById(R.id.cardMaintenance) as LinearLayout
     private val txtMaintenanceTitle = rootView.findViewById(R.id.txtMaintenanceTitle) as TextView
     private val btnClearCacheOnly = rootView.findViewById(R.id.btnClearCacheOnly) as Button
@@ -471,6 +470,9 @@ class KokpitController(private val context: Context, private val rootView: View)
     private val btnGateWebKb = rootView.findViewById(R.id.btnGateWebKb) as Button
     private val gateLoginSection = rootView.findViewById(R.id.gateLoginSection) as LinearLayout
     private val gateAuthWebView = rootView.findViewById(R.id.gateAuthWebView) as WebView
+    private val editGateEmail = rootView.findViewById(R.id.editGateEmail) as EditText
+    private val editGatePassword = rootView.findViewById(R.id.editGatePassword) as EditText
+    private val checkGateRememberMe = rootView.findViewById(R.id.checkGateRememberMe) as CheckBox
     private val gateLockSection = rootView.findViewById(R.id.gateLockSection) as LinearLayout
     private val txtGateDeviceId = rootView.findViewById(R.id.txtGateDeviceId) as TextView
     private val editGateLicKey = rootView.findViewById(R.id.editGateLicKey) as EditText
@@ -654,12 +656,12 @@ class KokpitController(private val context: Context, private val rootView: View)
     private fun currentPack(): ThemeEngine.ThemePack = ThemeEngine.byId(currentThemeId)
 
     private fun getGlobalPrefs(): SharedPreferences =
-        context.getSharedPreferences("AracMedya_SecureGlobal", Context.MODE_PRIVATE)
+        context.getSharedPreferences("Oscar_SecureGlobal", Context.MODE_PRIVATE)
 
     private fun getProfilePrefs(): SharedPreferences {
         val mail = licenseManager.getLoggedInEmail() ?: "varsayilan"
         val safeKey = mail.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "_")
-        return context.getSharedPreferences("AracMedya_Profil_$safeKey", Context.MODE_PRIVATE)
+        return context.getSharedPreferences("Oscar_Profile_$safeKey", Context.MODE_PRIVATE)
     }
 
     private fun activePlaylists(): MutableList<PlaylistItem> =
@@ -1041,12 +1043,32 @@ class KokpitController(private val context: Context, private val rootView: View)
         gateAuthWebView.evaluateJavascript(js) { raw ->
             val cleaned = raw?.trim()?.removeSurrounding("\"")?.trim() ?: ""
             if (cleaned.contains("@") && cleaned.contains(".") && !cleaned.contains("example")) {
+                val enteredEmail = editGateEmail.text.toString().trim()
+                if (!enteredEmail.equals(cleaned, ignoreCase = true)) {
+                    Toast.makeText(context, "Google'da doğrulanan adres, girdiğiniz e-posta adresiyle eşleşmiyor.", Toast.LENGTH_LONG).show()
+                    return@evaluateJavascript
+                }
                 authVerifiedLock = true
                 CookieManager.getInstance().flush()
-                licenseManager.setLoggedInEmail(cleaned)
-                getGlobalPrefs().edit().putString("last_webview_email", cleaned).apply()
+                val rememberLogin = checkGateRememberMe.isChecked
+                licenseManager.setLoggedInEmail(cleaned, rememberLogin)
+                getGlobalPrefs().edit().apply {
+                    if (rememberLogin) putString("last_webview_email", cleaned)
+                    else remove("last_webview_email")
+                }.apply()
                 carKeyboard.hide()
-                Toast.makeText(context, "✅ Doğrulandı: $cleaned (YouTube & Music hazır)", Toast.LENGTH_LONG).show()
+                val accountPassword = editGatePassword.text.toString()
+                if (accountPassword.isNotBlank()) {
+                    val (activated, message) = licenseManager.activateLicense(accountPassword, cleaned)
+                    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                    if (!activated) {
+                        authVerifiedLock = false
+                        return@evaluateJavascript
+                    }
+                    editGatePassword.text.clear()
+                } else {
+                    Toast.makeText(context, "✅ E-posta doğrulandı: $cleaned", Toast.LENGTH_LONG).show()
+                }
                 checkAuthAndStart()
             } else if (attempt < 5) {
                 mainHandler.postDelayed({ extractVerifiedGoogleEmail(attempt + 1) }, 1000)
@@ -1115,10 +1137,11 @@ class KokpitController(private val context: Context, private val rootView: View)
             btnGateWebKb.visibility = View.GONE
         } else {
             authVerifiedLock = false
-            txtGateTitle.text = "🚗 ${licenseManager.getAppName()} — Google Doğrulama"
-            txtGateSubtitle.text = "Güvenli giriş için Google hesabınızla oturum açın. YouTube, YouTube Music ve Chrome otomatik bağlanır."
+            txtGateTitle.text = "${licenseManager.getAppName()} — Google Doğrulama"
+            txtGateSubtitle.text = "E-posta Adresi (Gmail) Google tarafından doğrulanır. Oscar, Google hesap şifrenizi istemez."
             gateLoginSection.visibility = View.VISIBLE
             gateLockSection.visibility = View.GONE
+            checkGateRememberMe.isChecked = licenseManager.isRememberLoginEnabled()
             btnGateReload.visibility = View.VISIBLE
             btnGateWebKb.visibility = View.VISIBLE
             gateAuthWebView.loadUrl("https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmyaccount.google.com%2Femail")
@@ -1506,6 +1529,9 @@ class KokpitController(private val context: Context, private val rootView: View)
     // DİNLEYİCİLER
     // =========================================================
     private fun setupListeners() {
+        checkGateRememberMe.setOnCheckedChangeListener { _, checked ->
+            licenseManager.setRememberLoginEnabled(checked)
+        }
         btnGateReload.setOnClickListener { gateAuthWebView.reload() }
         btnGateWebKb.setOnClickListener {
             if (carKeyboard.visibility == View.VISIBLE) carKeyboard.hide()
@@ -1800,7 +1826,6 @@ class KokpitController(private val context: Context, private val rootView: View)
         }
         btnFixHealthNotif.setOnClickListener { openAppNotificationSettings() }
         btnFixHealthBattery.setOnClickListener { openAppDetailsSettings() }
-        btnFixHealthKurulum.setOnClickListener { openKurulumBridgeApp() }
         btnClearCacheOnly.setOnClickListener { clearSafeCaches() }
 
         // M3U Listesi -> Yalnızca Canlı TV
@@ -1936,7 +1961,7 @@ class KokpitController(private val context: Context, private val rootView: View)
                     .setMessage("Bu cihazda hemen kullanılır. Tüm kullanıcılara dağıtmak için güvenli yayın panelinde bağlantıyı yayınlayın.")
                     .setPositiveButton("Yayın panelini aç") { _, _ ->
                         openWeb(
-                            "https://bkmlojfiloyonetimi-gif.github.io/AracMedya-Yayin/kokpit-admin.html?url=${Uri.encode(url)}",
+                            "https://oscar1907-fb.github.io/OscarMedya-Yayin/kokpit-admin.html?url=${Uri.encode(url)}",
                             showBar = true,
                             appKey = ""
                         )
@@ -1967,7 +1992,7 @@ class KokpitController(private val context: Context, private val rootView: View)
                 editWebUrl, editM3uName, editM3uUrl,
                 editXtreamName, editXtreamServer, editXtreamUser, editXtreamPass,
                 editLicenseKey, editAdminTargetEmail, editAdminNote, editAdminSearch,
-                editGlobalAppName, editRemoteSyncUrl, editKokpitUrl, editGateLicKey
+                editGlobalAppName, editRemoteSyncUrl, editKokpitUrl, editGateLicKey, editGateEmail, editGatePassword
             )
             for (et in autoKbFields) {
                 et.showSoftInputOnFocus = false
@@ -2057,14 +2082,6 @@ class KokpitController(private val context: Context, private val rootView: View)
         txtHealthBattery.text = if (batteryFree) "✅ Pil Ayarı: Kısıtlama Yok (Arka plan serbest)" else "⚠ Pil Ayarı: Optimize Ediliyor (Kısıtsız önerilir)"
         txtHealthBattery.setTextColor(if (batteryFree) 0xFF10B981.toInt() else 0xFFF59E0B.toInt())
 
-        val hasKurulum = try {
-            context.packageManager.getPackageInfo("com.arac.medyamerkezi.yukleyici", 0)
-            true
-        } catch (_: Throwable) { false }
-        txtHealthKurulum.text = if (hasKurulum) "✅ Kurulum Köprüsü: Kurulu (Android Auto korumalı)" else "⚠ Kurulum Köprüsü: Kurulu değil"
-        txtHealthKurulum.setTextColor(if (hasKurulum) 0xFF10B981.toInt() else 0xFFF59E0B.toInt())
-        btnFixHealthKurulum.isEnabled = hasKurulum
-        btnFixHealthKurulum.alpha = if (hasKurulum) 1f else 0.45f
     }
 
     private fun openAppNotificationSettings() {
@@ -2087,20 +2104,6 @@ class KokpitController(private val context: Context, private val rootView: View)
             context.startActivity(intent)
         } catch (_: Throwable) {
             Toast.makeText(context, "Bu ayar telefonunuzdan açılabilir.", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun openKurulumBridgeApp() {
-        try {
-            val launch = context.packageManager.getLaunchIntentForPackage("com.arac.medyamerkezi.yukleyici")
-            if (launch != null) {
-                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(launch)
-            } else {
-                Toast.makeText(context, "Araç Medya Kurulum uygulaması bulunamadı.", Toast.LENGTH_SHORT).show()
-            }
-        } catch (_: Throwable) {
-            Toast.makeText(context, "Kurulum uygulaması açılamadı.", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -2593,7 +2596,6 @@ class KokpitController(private val context: Context, private val rootView: View)
         styleCardBtn(btnRefreshHealth, pack)
         styleCardBtn(btnFixHealthNotif, pack)
         styleCardBtn(btnFixHealthBattery, pack)
-        styleCardBtn(btnFixHealthKurulum, pack)
         styleCardBtn(btnClearCacheOnly, pack)
         refreshPlayerPrefsUi()
         refreshSystemHealthUi()
@@ -2601,7 +2603,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         val inputs = listOf(
             editM3uName, editM3uUrl, editXtreamName, editXtreamServer, editXtreamUser, editXtreamPass,
             editLicenseKey, editAdminTargetEmail, editAdminNote, editAdminSearch,
-            editFilmM3uUrl, editGlobalAppName, editRemoteSyncUrl, editKokpitUrl, editGateLicKey
+            editFilmM3uUrl, editGlobalAppName, editRemoteSyncUrl, editKokpitUrl, editGateLicKey, editGateEmail, editGatePassword
         )
         for (inp in inputs) styleInput(inp, pack)
 
