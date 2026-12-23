@@ -41,7 +41,7 @@ class LicenseManager(private val context: Context) {
             "https://raw.githubusercontent.com/oscar1907-fb/OscarMedya-Yayin/main/remote_config.json"
         const val DEFAULT_KOKPIT_URL = "https://veloce-auto.ai.studio"
         const val DEFAULT_LICENSE_API_URL =
-            "https://script.google.com/macros/s/AKfycby_9IjEmUpSUTvjEYwFG_wD14_Z2G-bCK35x7nj7P0Jdx6_9T-c2TYNIAUI6k8od_z7/exec"
+            "https://script.google.com/macros/s/AKfycbzxs8UQ8Mal72bTIFvUVSAOR9w_z_sI5uSHKk8NGE-M7hGJxdlP-yPktlYSf4rWWTPq/exec"
 
         @Volatile
         private var lastActiveKeyCloudCheckMs = 0L
