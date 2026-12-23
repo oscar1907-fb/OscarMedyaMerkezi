@@ -89,7 +89,12 @@ import java.util.Locale
 @OptIn(UnstableApi::class)
 class KokpitController(private val context: Context, private val rootView: View) {
 
-    data class PlaylistItem(val name: String, val url: String, val isShared: Boolean = false)
+    data class PlaylistItem(
+        val name: String,
+        val url: String,
+        val isShared: Boolean = false,
+        val sharedId: String? = null
+    )
     data class MediaFileItem(val title: String, val uri: Uri, val type: String)
     data class AppTile(val id: String, val title: String, val url: String = "", val supportsCredentials: Boolean = false)
     private data class SeriesEpisode(
@@ -235,7 +240,9 @@ class KokpitController(private val context: Context, private val rootView: View)
     private val btnSeriesBack = rootView.findViewById(R.id.btnSeriesBack) as Button
     private val btnSeriesCategory = rootView.findViewById(R.id.btnSeriesCategory) as Button
     private val txtSeriesStatus = rootView.findViewById(R.id.txtSeriesStatus) as TextView
-    private val gridSeries = rootView.findViewById(R.id.gridSeries) as GridView
+    private val txtSelectedSeriesTitle = rootView.findViewById(R.id.txtSelectedSeriesTitle) as TextView
+    private val listSeriesShows = rootView.findViewById(R.id.listSeriesShows) as ListView
+    private val listSeriesDetails = rootView.findViewById(R.id.listSeriesDetails) as ListView
 
     // Renkli & Hareketli Radyo Bileşenleri
     private val radioListPanel = rootView.findViewById(R.id.radioListPanel) as LinearLayout
@@ -489,7 +496,8 @@ class KokpitController(private val context: Context, private val rootView: View)
     private var channelAdapter: ArrayAdapter<ProStreamEngine.StreamItem>? = null
     private var filmAdapter: ArrayAdapter<ProStreamEngine.StreamItem>? = null
     private var radioAdapter: ArrayAdapter<ProStreamEngine.StreamItem>? = null
-    private var seriesAdapter: ArrayAdapter<SeriesBrowserEntry>? = null
+    private var seriesShowsAdapter: ArrayAdapter<SeriesShow>? = null
+    private var seriesDetailsAdapter: ArrayAdapter<SeriesBrowserEntry>? = null
 
     private val playlists = mutableListOf<PlaylistItem>()
     private val xtreamPlaylists = mutableListOf<PlaylistItem>()
@@ -501,7 +509,8 @@ class KokpitController(private val context: Context, private val rootView: View)
     private val allFilms = mutableListOf<ProStreamEngine.StreamItem>()
     private val filteredFilms = mutableListOf<ProStreamEngine.StreamItem>()
     private val allSeriesShows = mutableListOf<SeriesShow>()
-    private val seriesAdapterItems = mutableListOf<SeriesBrowserEntry>()
+    private val visibleSeriesShows = mutableListOf<SeriesShow>()
+    private val seriesDetailItems = mutableListOf<SeriesBrowserEntry>()
     private var seriesBrowseLevel = SeriesBrowseLevel.SHOWS
     private var selectedSeriesShow: SeriesShow? = null
     private var selectedSeriesSeason: Int? = null
@@ -1674,8 +1683,11 @@ class KokpitController(private val context: Context, private val rootView: View)
             }
             override fun afterTextChanged(s: Editable?) {}
         })
-        gridSeries.setOnItemClickListener { _, _, pos, _ ->
-            seriesAdapterItems.getOrNull(pos)?.let(::openSeriesEntry)
+        listSeriesShows.setOnItemClickListener { _, _, pos, _ ->
+            visibleSeriesShows.getOrNull(pos)?.let(::selectSeriesShow)
+        }
+        listSeriesDetails.setOnItemClickListener { _, _, pos, _ ->
+            seriesDetailItems.getOrNull(pos)?.let(::openSeriesEntry)
         }
 
         btnRadioSearchKb.setOnClickListener { carKeyboard.showForEditText(editRadioSearch) }
@@ -1915,17 +1927,32 @@ class KokpitController(private val context: Context, private val rootView: View)
         btnSaveKokpit.setOnClickListener {
             if (!licenseManager.isAdmin(licenseManager.getLoggedInEmail())) return@setOnClickListener
             val url = editKokpitUrl.text.toString().trim()
-            if (url.isNotEmpty()) {
-                getProfilePrefs().edit().putString("kokpit_url", url).apply()
-                Toast.makeText(context, "Özel Kokpit / Kadran linki kaydedildi!", Toast.LENGTH_SHORT).show()
+            if (licenseManager.setKokpitUrl(url)) {
+                AlertDialog.Builder(context)
+                    .setTitle("Kokpit bağlantısı kaydedildi")
+                    .setMessage("Bu cihazda hemen kullanılır. Tüm kullanıcılara dağıtmak için güvenli yayın panelinde bağlantıyı yayınlayın.")
+                    .setPositiveButton("Yayın panelini aç") { _, _ ->
+                        openWeb(
+                            "https://bkmlojfiloyonetimi-gif.github.io/AracMedya-Yayin/kokpit-admin.html?url=${Uri.encode(url)}",
+                            showBar = true,
+                            appKey = ""
+                        )
+                    }
+                    .setNegativeButton("Kapat", null)
+                    .showSafely(context)
+            } else {
+                Toast.makeText(context, "Geçerli bir HTTP(S) Kokpit bağlantısı girin.", Toast.LENGTH_SHORT).show()
             }
         }
         btnResetDefaults.setOnClickListener {
-            val sharedSources = playlists.filter { it.isShared }
-            playlists.clear(); addDefaultPlaylists(); playlists.addAll(sharedSources)
+            getProfilePrefs().edit().remove("hidden_shared_live_ids").apply()
+            playlists.clear()
+            addDefaultPlaylists()
+            applySharedMediaSources(sharedMediaSources.toList())
             savePlaylists(); renderSettingsPlaylists(); buildPlaylistChips()
+            refreshSharedMediaCatalog(forceLists = true)
             if (!isIptvActiveMode) { allChannels.clear(); filteredChannels.clear() }
-            Toast.makeText(context, "Varsayılan Canlı TV (M3U) listesi geri yüklendi! Xtream hesaplarınız korundu.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Varsayılan M3U listeleri geri yüklendi! Ortak listeler yenilendi; Xtream hesaplarınız korundu.", Toast.LENGTH_SHORT).show()
         }
 
         if (!isPhoneDevice) {
@@ -2284,7 +2311,7 @@ class KokpitController(private val context: Context, private val rootView: View)
             "kokpit" -> {
                 txtWorkspaceTitle.text = "Özel Kokpit"
                 ensureLocationPermissionForKokpit()
-                val url = getProfilePrefs().getString("kokpit_url", "https://veloce-auto.ai.studio") ?: "https://veloce-auto.ai.studio"
+                val url = licenseManager.getKokpitUrl()
                 openWeb(url, showBar = false, appKey = "")
             }
             "settings" -> { txtWorkspaceTitle.text = "Ayarlar"; showSettingsPanel(0) }
@@ -2495,6 +2522,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         btnSeriesRefresh.background = ThemeEngine.accentButton3D(context, pack, 10f)
         styleCardBtn(btnSeriesBack, pack); styleCardBtn(btnSeriesCategory, pack)
         txtSeriesStatus.setTextColor(pack.textSecondary)
+        txtSelectedSeriesTitle.setTextColor(pack.textPrimary)
         for (fb in listOf(btnFilmMute, btnFilmVolDown, btnFilmVolUp)) {
             fb.background = ThemeEngine.card3D(context, pack, 8f); fb.setTextColor(pack.textPrimary)
         }
@@ -2636,6 +2664,8 @@ class KokpitController(private val context: Context, private val rootView: View)
         filterChannels(editChannelSearch.text.toString(), preserveScroll = true)
         filmAdapter?.notifyDataSetChanged()
         radioAdapter?.notifyDataSetChanged()
+        seriesShowsAdapter?.notifyDataSetChanged()
+        seriesDetailsAdapter?.notifyDataSetChanged()
         renderSettingsPlaylists()
         renderXtreamAccounts()
         if (licenseManager.isAdmin(licenseManager.getLoggedInEmail())) renderAdminKeys()
@@ -3098,15 +3128,23 @@ class KokpitController(private val context: Context, private val rootView: View)
     }
 
     private fun applySharedMediaSources(sources: List<SharedMediaSource>) {
+        val selectedPlaylistUrl = playlists.getOrNull(currentPlaylistIndex)?.url
         sharedMediaSources.clear()
         sharedMediaSources.addAll(sources)
 
         playlists.removeAll { it.isShared }
+        val hiddenIds = getProfilePrefs().getStringSet("hidden_shared_live_ids", mutableSetOf()).orEmpty()
         playlists.addAll(
             sources.filter { it.type == "live" }
-                .map { PlaylistItem(it.name, it.url, isShared = true) }
+                .filterNot { it.id in hiddenIds }
+                .map { PlaylistItem(it.name, it.url, isShared = true, sharedId = it.id) }
         )
+        if (currentPlaylistIndex >= 0) {
+            val restoredIndex = playlists.indexOfFirst { it.url == selectedPlaylistUrl }
+            currentPlaylistIndex = if (restoredIndex >= 0) restoredIndex else if (playlists.isEmpty()) -1 else 0
+        }
         buildPlaylistChips()
+        renderSettingsPlaylists()
     }
 
     private fun refreshVisibleSharedLists(forceRefresh: Boolean) {
@@ -3234,8 +3272,14 @@ class KokpitController(private val context: Context, private val rootView: View)
             }
             val shows = groupSeriesShows(loaded.distinctBy { it.url })
             mainHandler.post {
+                val selectedTitle = selectedSeriesShow?.title
                 allSeriesShows.clear()
                 allSeriesShows.addAll(shows)
+                selectedSeriesShow = shows.firstOrNull { it.title == selectedTitle }
+                if (selectedSeriesShow == null) {
+                    selectedSeriesSeason = null
+                    seriesBrowseLevel = SeriesBrowseLevel.SHOWS
+                }
                 if (selectedSeriesCategory != "ALL" && shows.none { it.group == selectedSeriesCategory }) {
                     selectedSeriesCategory = "ALL"
                     btnSeriesCategory.text = "Tüm Türler ▾"
@@ -3349,103 +3393,123 @@ class KokpitController(private val context: Context, private val rootView: View)
 
     private fun renderSeriesGrid(query: String) {
         val normalized = query.trim().lowercase(Locale("tr"))
-        seriesAdapterItems.clear()
-        when (seriesBrowseLevel) {
-            SeriesBrowseLevel.SHOWS -> {
-                allSeriesShows.filter { show ->
-                    (selectedSeriesCategory == "ALL" || show.group == selectedSeriesCategory) &&
-                        (normalized.isEmpty() ||
-                            show.title.lowercase(Locale("tr")).contains(normalized) ||
-                            show.group.lowercase(Locale("tr")).contains(normalized))
-                }.forEach { seriesAdapterItems.add(SeriesBrowserEntry.ShowFolder(it)) }
+        visibleSeriesShows.clear()
+        visibleSeriesShows.addAll(allSeriesShows.filter { show ->
+            (selectedSeriesCategory == "ALL" || show.group == selectedSeriesCategory) &&
+                (normalized.isEmpty() ||
+                    show.title.lowercase(Locale("tr")).contains(normalized) ||
+                    show.group.lowercase(Locale("tr")).contains(normalized))
+        })
+
+        if (seriesShowsAdapter == null) {
+            seriesShowsAdapter = object : ArrayAdapter<SeriesShow>(context, R.layout.item_series_row, visibleSeriesShows) {
+                override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                    val view = convertView ?: LayoutInflater.from(context).inflate(R.layout.item_series_row, parent, false)
+                    val pack = currentPack()
+                    val show = visibleSeriesShows[position]
+                    val selected = selectedSeriesShow?.title == show.title
+                    val root = view.findViewById(R.id.seriesRowRoot) as LinearLayout
+                    val title = view.findViewById(R.id.txtSeriesRowTitle) as TextView
+                    val subtitle = view.findViewById(R.id.txtSeriesRowSubtitle) as TextView
+                    root.background = ThemeEngine.roundedBox(
+                        context,
+                        if (selected) pack.accent else pack.cardBg,
+                        if (selected) pack.accent else pack.cardBorder,
+                        9f
+                    )
+                    title.setTextColor(if (selected) Color.WHITE else pack.textPrimary)
+                    subtitle.setTextColor(if (selected) 0xFFE2E8F0.toInt() else pack.textSecondary)
+                    title.text = show.title
+                    subtitle.text = "${show.episodes.map { it.season }.distinct().size} sezon • ${show.episodes.size} bölüm"
+                    return view
+                }
             }
-            SeriesBrowseLevel.SEASONS -> {
-                selectedSeriesShow?.episodes
-                    ?.groupBy { it.season }
-                    ?.toSortedMap()
-                    ?.forEach { (season, episodes) ->
-                        seriesAdapterItems.add(SeriesBrowserEntry.SeasonFolder(season, episodes))
-                    }
-            }
-            SeriesBrowseLevel.EPISODES -> {
-                val show = selectedSeriesShow
-                val season = selectedSeriesSeason
-                if (show != null && season != null) {
-                    show.episodes.filter { it.season == season }
-                        .filter { normalized.isEmpty() || it.label.lowercase(Locale("tr")).contains(normalized) }
-                        .sortedBy { it.episode }
-                        .forEach { seriesAdapterItems.add(SeriesBrowserEntry.EpisodeItem(it)) }
+            listSeriesShows.adapter = seriesShowsAdapter
+        } else {
+            seriesShowsAdapter?.notifyDataSetChanged()
+        }
+
+        seriesDetailItems.clear()
+        val selectedShow = selectedSeriesShow
+        if (selectedShow != null) {
+            if (seriesBrowseLevel == SeriesBrowseLevel.EPISODES && selectedSeriesSeason != null) {
+                selectedShow.episodes
+                    .filter { it.season == selectedSeriesSeason }
+                    .filter { normalized.isEmpty() || it.label.lowercase(Locale("tr")).contains(normalized) }
+                    .sortedBy { it.episode }
+                    .forEach { seriesDetailItems.add(SeriesBrowserEntry.EpisodeItem(it)) }
+            } else {
+                selectedShow.episodes.groupBy { it.season }.toSortedMap().forEach { (season, episodes) ->
+                    seriesDetailItems.add(SeriesBrowserEntry.SeasonFolder(season, episodes))
                 }
             }
         }
-        btnSeriesBack.visibility = if (seriesBrowseLevel == SeriesBrowseLevel.SHOWS) View.GONE else View.VISIBLE
-        btnSeriesCategory.visibility = if (seriesBrowseLevel == SeriesBrowseLevel.SHOWS) View.VISIBLE else View.GONE
-        if (seriesAdapter == null) {
-            seriesAdapter = object : ArrayAdapter<SeriesBrowserEntry>(context, R.layout.item_film_card, seriesAdapterItems) {
+
+        if (seriesDetailsAdapter == null) {
+            seriesDetailsAdapter = object : ArrayAdapter<SeriesBrowserEntry>(context, R.layout.item_series_row, seriesDetailItems) {
                 override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                    val view = convertView ?: LayoutInflater.from(context).inflate(R.layout.item_film_card, parent, false)
-                    val entry = seriesAdapterItems[position]
-                    val imgPoster = view.findViewById(R.id.imgFilmPoster) as ImageView
-                    val txtTitle = view.findViewById(R.id.txtFilmTitle) as TextView
-                    val txtGroup = view.findViewById(R.id.txtFilmGroup) as TextView
-                    val txtBadge = view.findViewById(R.id.txtFilmBadge) as TextView
-                    Glide.with(imgPoster).clear(imgPoster)
-                    when (entry) {
-                        is SeriesBrowserEntry.ShowFolder -> {
-                            imgPoster.setImageDrawable(AppIcons.createIcon(context, "series"))
-                            if (entry.show.poster.isNotEmpty()) {
-                                Glide.with(imgPoster).load(entry.show.poster).override(240, 360)
-                                    .dontAnimate().diskCacheStrategy(DiskCacheStrategy.AUTOMATIC).into(imgPoster)
-                            }
-                            txtTitle.text = entry.show.title
-                            txtGroup.text = "${entry.show.episodes.map { it.season }.distinct().size} sezon • ${entry.show.episodes.size} bölüm"
-                            txtBadge.text = "DİZİ"
-                        }
+                    val view = convertView ?: LayoutInflater.from(context).inflate(R.layout.item_series_row, parent, false)
+                    val pack = currentPack()
+                    val root = view.findViewById(R.id.seriesRowRoot) as LinearLayout
+                    val title = view.findViewById(R.id.txtSeriesRowTitle) as TextView
+                    val subtitle = view.findViewById(R.id.txtSeriesRowSubtitle) as TextView
+                    root.background = ThemeEngine.roundedBox(context, pack.cardBg, pack.cardBorder, 9f)
+                    title.setTextColor(pack.textPrimary)
+                    subtitle.setTextColor(pack.textSecondary)
+                    when (val entry = seriesDetailItems[position]) {
                         is SeriesBrowserEntry.SeasonFolder -> {
-                            imgPoster.setImageDrawable(AppIcons.createIcon(context, "series"))
-                            entry.episodes.firstOrNull { it.item.logo.isNotBlank() }?.item?.logo?.let { logo ->
-                                Glide.with(imgPoster).load(logo).override(240, 360)
-                                    .dontAnimate().diskCacheStrategy(DiskCacheStrategy.AUTOMATIC).into(imgPoster)
-                            }
-                            txtTitle.text = "${entry.season}. Sezon"
-                            txtGroup.text = "${entry.episodes.size} bölüm"
-                            txtBadge.text = "SEZON"
+                            title.text = "${entry.season}. Sezon"
+                            subtitle.text = "${entry.episodes.size} bölüm • Görüntülemek için seçin"
                         }
                         is SeriesBrowserEntry.EpisodeItem -> {
-                            val episode = entry.episode
-                            imgPoster.setImageDrawable(AppIcons.createIcon(context, "series"))
-                            if (episode.item.logo.isNotBlank()) {
-                                Glide.with(imgPoster).load(episode.item.logo).override(240, 360)
-                                    .dontAnimate().diskCacheStrategy(DiskCacheStrategy.AUTOMATIC).into(imgPoster)
-                            }
-                            txtTitle.text = episode.label
-                            txtGroup.text = "${episode.season}. Sezon • ${episode.episode}. Bölüm"
-                            txtBadge.text = "BÖLÜM"
+                            title.text = entry.episode.label
+                            subtitle.text = "${entry.episode.season}. Sezon • ${entry.episode.episode}. Bölüm"
+                        }
+                        is SeriesBrowserEntry.ShowFolder -> {
+                            title.text = entry.show.title
+                            subtitle.text = "${entry.show.episodes.size} bölüm"
                         }
                     }
                     return view
                 }
             }
-            gridSeries.adapter = seriesAdapter
+            listSeriesDetails.adapter = seriesDetailsAdapter
         } else {
-            seriesAdapter?.notifyDataSetChanged()
+            seriesDetailsAdapter?.notifyDataSetChanged()
         }
+
+        btnSeriesBack.visibility = if (selectedShow == null) View.GONE else View.VISIBLE
+        btnSeriesBack.text = if (seriesBrowseLevel == SeriesBrowseLevel.EPISODES) "← Sezonlar" else "← Diziler"
+        btnSeriesCategory.text = if (selectedSeriesCategory == "ALL") {
+            "Tüm Türler ▾"
+        } else {
+            "${selectedSeriesCategory.take(32)} ▾"
+        }
+        txtSelectedSeriesTitle.text = when {
+            selectedShow == null -> "Dizi seçin"
+            seriesBrowseLevel == SeriesBrowseLevel.EPISODES -> "${selectedShow.title} • ${selectedSeriesSeason}. Sezon"
+            else -> selectedShow.title
+        }
+    }
+
+    private fun selectSeriesShow(show: SeriesShow) {
+        selectedSeriesShow = show
+        selectedSeriesSeason = null
+        seriesBrowseLevel = SeriesBrowseLevel.SEASONS
+        renderSeriesGrid(editSeriesSearch.text.toString())
+        listSeriesDetails.setSelection(0)
     }
 
     private fun openSeriesEntry(entry: SeriesBrowserEntry) {
         when (entry) {
             is SeriesBrowserEntry.ShowFolder -> {
-                selectedSeriesShow = entry.show
-                selectedSeriesSeason = null
-                seriesBrowseLevel = SeriesBrowseLevel.SEASONS
-                btnSeriesBack.text = "← Geri"
-                renderSeriesGrid("")
+                selectSeriesShow(entry.show)
             }
             is SeriesBrowserEntry.SeasonFolder -> {
                 selectedSeriesSeason = entry.season
                 seriesBrowseLevel = SeriesBrowseLevel.EPISODES
-                btnSeriesBack.text = "← Geri"
                 renderSeriesGrid("")
+                listSeriesDetails.setSelection(0)
             }
             is SeriesBrowserEntry.EpisodeItem -> playFilmItem(entry.episode.item, isSeries = true)
         }
@@ -3463,7 +3527,6 @@ class KokpitController(private val context: Context, private val rootView: View)
                 seriesBrowseLevel = SeriesBrowseLevel.SHOWS
                 selectedSeriesShow = null
                 selectedSeriesSeason = null
-                btnSeriesBack.visibility = View.GONE
                 renderSeriesGrid(editSeriesSearch.text.toString())
             }
         }
@@ -3841,6 +3904,13 @@ class KokpitController(private val context: Context, private val rootView: View)
         val st = filteredRadios[pos]
         currentRadioItem = st
         getProfilePrefs().edit().putString("last_radio_url", st.url).apply()
+        radioAdapter?.notifyDataSetChanged()
+        gridRadioStations.post {
+            if (currentRadioItem?.url == st.url) {
+                gridRadioStations.setSelection(pos)
+                gridRadioStations.smoothScrollToPosition(pos)
+            }
+        }
 
         val colors = RadioCatalog.cardGradient(st.name, pos)
         radioNowCard.background = makeGradientRect(
@@ -4132,6 +4202,15 @@ class KokpitController(private val context: Context, private val rootView: View)
     private fun playChannelAt(position: Int) {
         if (position !in filteredChannels.indices) return
         currentChannelIndex = position
+        val selectedUrl = filteredChannels[position].url
+        channelAdapter?.notifyDataSetChanged()
+        listIptvChannels.post {
+            val currentPosition = filteredChannels.indexOfFirst { it.url == selectedUrl }
+            if (currentPosition >= 0 && currentPlayingChannel?.url == selectedUrl) {
+                listIptvChannels.setSelection(currentPosition)
+                listIptvChannels.smoothScrollToPosition(currentPosition)
+            }
+        }
         playStreamDirectly(filteredChannels[position])
     }
 
@@ -4451,7 +4530,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     private fun renderSettingsPlaylists() {
         val pack = currentPack()
         settingsPlaylistsContainer.removeAllViews()
-        for (item in playlists.filterNot { it.isShared }) {
+        for (item in playlists) {
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 setPadding(18, 12, 14, 12)
@@ -4461,21 +4540,48 @@ class KokpitController(private val context: Context, private val rootView: View)
                 ).apply { bottomMargin = 10 }
             }
             val tv = TextView(context).apply {
-                text = "${item.name}\n${item.url}"; textSize = 12f; setTextColor(pack.textPrimary)
+                val sourceType = if (item.isShared) "☁ Ortak / Otomatik" else "Kişisel"
+                text = "$sourceType\n${item.name}\n${item.url}"; textSize = 12f; setTextColor(pack.textPrimary)
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
             val delBtn = Button(context).apply {
-                text = "🗑 Sil"; textSize = 11f; isAllCaps = false; setTextColor(0xFFFFFFFF.toInt())
+                text = if (item.isShared) "Gizle" else "🗑 Sil"
+                textSize = 11f; isAllCaps = false; setTextColor(0xFFFFFFFF.toInt())
                 background = ThemeEngine.roundedBox(context, 0xFFDC2626.toInt(), 0xFF991B1B.toInt(), 8f)
                 setPadding(16, 0, 16, 0)
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, 76)
                 setOnClickListener {
                     AlertDialog.Builder(context)
-                        .setTitle("Listeyi Sil")
-                        .setMessage("'${item.name}' listesini silmek istediğinize emin misiniz?")
-                        .setPositiveButton("Evet, Sil") { _, _ ->
-                            playlists.remove(item); savePlaylists(); renderSettingsPlaylists()
-                            Toast.makeText(context, "${item.name} silindi.", Toast.LENGTH_SHORT).show()
+                        .setTitle(if (item.isShared) "Ortak Listeyi Gizle" else "Listeyi Sil")
+                        .setMessage(
+                            if (item.isShared) {
+                                "'${item.name}' yalnızca bu cihazda gizlenecek. Varsayılan listeleri geri yükleyince tekrar görünür."
+                            } else {
+                                "'${item.name}' listesini silmek istediğinize emin misiniz?"
+                            }
+                        )
+                        .setPositiveButton(if (item.isShared) "Bu Cihazda Gizle" else "Evet, Sil") { _, _ ->
+                            if (item.isShared) {
+                                val id = item.sharedId
+                                if (id != null) {
+                                    val hidden = getProfilePrefs()
+                                        .getStringSet("hidden_shared_live_ids", mutableSetOf())
+                                        .orEmpty().toMutableSet()
+                                    hidden.add(id)
+                                    getProfilePrefs().edit().putStringSet("hidden_shared_live_ids", hidden).apply()
+                                    applySharedMediaSources(sharedMediaSources.toList())
+                                }
+                            } else {
+                                playlists.remove(item)
+                                savePlaylists()
+                                renderSettingsPlaylists()
+                            }
+                            buildPlaylistChips()
+                            Toast.makeText(
+                                context,
+                                if (item.isShared) "${item.name} bu cihazda gizlendi." else "${item.name} silindi.",
+                                Toast.LENGTH_SHORT
+                            ).show()
                         }
                         .setNegativeButton("İptal", null)
                         .showSafely(context)
@@ -5004,7 +5110,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         refreshPlayerPrefsUi()
         refreshSystemHealthUi()
         editFilmM3uUrl.setText(getProfilePrefs().getString("film_m3u_url", RadioCatalog.DEFAULT_FILM_M3U_URL))
-        editKokpitUrl.setText(getProfilePrefs().getString("kokpit_url", "https://veloce-auto.ai.studio"))
+        editKokpitUrl.setText(licenseManager.getKokpitUrl())
         val mail = licenseManager.getLoggedInEmail() ?: ""
         txtAccountEmail.text = "👤 $mail"
         val isAdmin = licenseManager.isAdmin(mail)

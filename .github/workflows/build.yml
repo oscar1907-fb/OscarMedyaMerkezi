@@ -105,6 +105,7 @@ jobs:
           path: dist/*.apk
 
       - name: Public yayın deposuna kullanıcı dosyalarını aktar
+        if: github.ref == 'refs/heads/main'
         uses: actions/checkout@v4
         with:
           repository: bkmlojfiloyonetimi-gif/AracMedya-Yayin
@@ -112,12 +113,16 @@ jobs:
           path: public-release
 
       - name: Public site dosyalarını güncelle
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.PUBLIC_RELEASE_TOKEN }}
         run: |
           cp docs/index.html public-release/index.html
           cp docs/duyuru.json public-release/duyuru.json
-          jq 'del(.adminEmails)' remote_config.json > public-release/remote_config.json
+          public_kokpit_url=$(jq -r '.kokpitUrl // empty' public-release/remote_config.json 2>/dev/null || true)
+          jq --arg publicKokpitUrl "$public_kokpit_url" \
+            'del(.adminEmails) | if $publicKokpitUrl != "" then .kokpitUrl = $publicKokpitUrl else . end' \
+            remote_config.json > public-release/remote_config.json
           cd public-release
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -128,6 +133,7 @@ jobs:
           fi
 
       - name: Public GitHub Release yayınla
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
