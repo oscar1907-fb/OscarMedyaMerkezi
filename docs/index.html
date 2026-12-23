@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Araç Medya Merkezi — İndirme & Kurulum Portalı</title>
+  <title>Oscar — Android Auto</title>
   <style>
     :root {
       --bg: #f1f5f9;
@@ -132,15 +132,12 @@
 
     <div class="hero">
       <div id="verBadge" class="badge">Son Sürüm Yükleniyor…</div>
-      <h1>Araç Medya Merkezi</h1>
+      <h1>Oscar</h1>
       <p class="sub">Android Auto için Canlı TV, Afişli Sinema, Radyo ve 20+ Platform Kokpiti</p>
 
       <div class="btn-row">
-        <a id="btnKurulum" class="btn btn-primary" href="#">
-          ⬇ Android 15 Kurulum APK İndir (Önerilen)
-        </a>
         <a id="btnDirekt" class="btn btn-secondary" href="#">
-          📦 Sadece Uygulama APK İndir (AracMedya.apk)
+          📦 Oscar APK İndir
         </a>
       </div>
       <div id="releaseMeta" class="meta">GitHub üzerinden güncel sürüm kontrol ediliyor…</div>
@@ -157,34 +154,33 @@
         <div class="feat"><strong>📺 Süper Hızlı Canlı TV</strong>250ms hızlı açılış, kanal logoları, kategori filtresi ve tam ekran kaydırmalı zapping.</div>
         <div class="feat"><strong>🎬 Afişli Sinema & Radyo</strong>Film afiş ızgarası, tür filtresi ve 30+ hazır Türk radyo istasyonu.</div>
         <div class="feat"><strong>🌐 20+ Platform & Temalar</strong>YouTube, Netflix, beIN, Disney+, 8 marka teması ve sürükle-bırak ana ekran.</div>
-        <div class="feat"><strong>📱 Android 15 Kurulum Aracı</strong>Samsung, Shizuku ve Root destekli tek dokunuşlu kurulum + telefon teşhis aracı.</div>
+        <div class="feat"><strong>📱 Google Play Store</strong>Uygulamayı Google Play üzerinden güvenli biçimde yükleyin ve güncelleyin.</div>
       </div>
     </div>
 
     <div class="card">
-      <h2>📋 Kurulum Rehberi (3 Adım)</h2>
+      <h2>📋 Google Play ile Kurulum</h2>
       <ol class="steps">
-        <li><strong>Android 15 Kurulum APK'sını</strong> indirip telefonunuza kurun ve açın.</li>
-        <li>Uygulama içinden <strong>YÜKLE</strong> düğmesine basın. Samsung telefonlarda doğrudan kurulur; diğer Android 14/15 cihazlarda uygulama sizi <strong>Shizuku</strong> kurulumuna yönlendirir.</li>
-        <li>Son olarak telefonunuzda <strong>Android Auto Ayarları → Sürüm</strong> satırına 10 kez dokunup Geliştirici Modunu açın, sağ üst <strong>⋮ → Geliştirici ayarları → Bilinmeyen kaynaklar</strong> kutusunu işaretleyin.</li>
+        <li>Oscar'ı Google Play Store'dan yükleyin.</li>
+        <li>Uygulamayı açın ve Google hesabınızla e-posta adresinizi doğrulayın.</li>
+        <li>Android Auto ayarlarından Oscar'ı araç başlatıcısında etkinleştirin.</li>
       </ol>
     </div>
 
-    <footer>Araç Medya Merkezi • Otomatik Güncellenen İndirme Portalı</footer>
+    <footer>Oscar • Android Auto medya merkezi</footer>
   </div>
 
   <script>
     (function () {
-      var fallbackOwner = "bkmlojfiloyonetimi-gif";
-      var fallbackRepo = "AracMedya-Yayin";
+      var fallbackOwner = "oscar1907-fb";
+      var fallbackRepo = "OscarMedya-Yayin";
       var host = window.location.hostname || "";
       var pathParts = (window.location.pathname || "").split("/").filter(Boolean);
       var owner = host.endsWith(".github.io") ? host.replace(".github.io", "") : fallbackOwner;
       var repo = (host.endsWith(".github.io") && pathParts.length > 0) ? pathParts[0] : fallbackRepo;
 
       var baseDl = "https://github.com/" + owner + "/" + repo + "/releases/latest/download/";
-      document.getElementById("btnKurulum").href = baseDl + "AracMedya-Kurulum.apk";
-      document.getElementById("btnDirekt").href = baseDl + "AracMedya.apk";
+      document.getElementById("btnDirekt").href = baseDl + "Oscar.apk";
 
       fetch("https://api.github.com/repos/" + owner + "/" + repo + "/releases/latest")
         .then(function (r) { return r.ok ? r.json() : null; })
@@ -201,8 +197,7 @@
             rel.assets.forEach(function (a) {
               var mb = (a.size / (1024 * 1024)).toFixed(1) + " MB";
               sizes.push(a.name + " (" + mb + ")");
-              if (a.name === "AracMedya-Kurulum.apk") document.getElementById("btnKurulum").href = a.browser_download_url;
-              if (a.name === "AracMedya.apk") document.getElementById("btnDirekt").href = a.browser_download_url;
+              if (a.name === "Oscar.apk") document.getElementById("btnDirekt").href = a.browser_download_url;
             });
           }
           document.getElementById("releaseMeta").textContent = (dt ? "Yayın: " + dt + " • " : "") + sizes.join(" | ");

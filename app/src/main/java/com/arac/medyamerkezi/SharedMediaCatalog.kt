@@ -17,7 +17,7 @@ data class SharedMediaSource(
 object SharedMediaCatalog {
 
     const val CATALOG_URL =
-        "https://raw.githubusercontent.com/bkmlojfiloyonetimi-gif/AracMedya-Yayin/main/media_catalog.json"
+        "https://raw.githubusercontent.com/oscar1907-fb/OscarMedya-Yayin/main/media_catalog.json"
 
     private val allowedTypes = setOf("film", "series", "live", "radio")
 
@@ -36,7 +36,7 @@ object SharedMediaCatalog {
         connection.readTimeout = 12000
         connection.instanceFollowRedirects = true
         connection.setRequestProperty("Accept", "application/json")
-        connection.setRequestProperty("User-Agent", "AracMedyaMerkezi")
+        connection.setRequestProperty("User-Agent", "Oscar-Android")
         try {
             if (connection.responseCode != HttpURLConnection.HTTP_OK) {
                 throw IllegalStateException("Ortak kaynak kataloğu HTTP ${connection.responseCode} yanıtı verdi.")

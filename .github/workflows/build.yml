@@ -1,11 +1,20 @@
-name: Android Auto APK Derle
+name: Oscar Android Release
 
 on:
   push:
     branches: [ main ]
     paths:
       - 'app/**'
-      - 'kurulum/**'
+      - 'gradle/**'
+      - 'docs/index.html'
+      - 'docs/duyuru.json'
+      - 'remote_config.json'
+      - 'build.gradle*'
+      - 'settings.gradle*'
+      - '.github/workflows/**'
+  pull_request:
+    paths:
+      - 'app/**'
       - 'gradle/**'
       - 'docs/index.html'
       - 'docs/duyuru.json'
@@ -19,7 +28,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: aracmedya-build
+  group: oscar-android-build
   cancel-in-progress: false
 
 jobs:
@@ -36,44 +45,24 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: İmza Anahtarını Bulutta Hazırla (PC Gerekmez)
+      - name: Sabit imza anahtarını hazırla
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           if [ -z "$KEYSTORE_PASSWORD" ]; then
-            echo "HATA: GitHub Secrets icinde KEYSTORE_PASSWORD tanimli degil!"
+            echo "HATA: KEYSTORE_PASSWORD GitHub Secret olarak tanımlanmalı."
             exit 1
           fi
-          mkdir -p signing
-          if [ -f "signing/aracmedya.jks.enc" ]; then
-            echo "Mevcut sifreli bulut imza anahtari cozuluyor..."
-            openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 \
-              -in signing/aracmedya.jks.enc \
-              -out aracmedya.jks \
-              -pass env:KEYSTORE_PASSWORD
-          else
-            echo "Ilk kez bulutta sabit imza anahtari uretiliyor..."
-            keytool -genkeypair -v \
-              -keystore aracmedya.jks \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -alias aracmedya \
-              -storepass "$KEYSTORE_PASSWORD" \
-              -keypass "$KEYSTORE_PASSWORD" \
-              -dname "CN=AracMedya, OU=BKM, O=BKM, L=Istanbul, S=Istanbul, C=TR"
-            openssl enc -aes-256-cbc -pbkdf2 -iter 100000 -salt \
-              -in aracmedya.jks \
-              -out signing/aracmedya.jks.enc \
-              -pass env:KEYSTORE_PASSWORD
-            git config user.name "github-actions[bot]"
-            git config user.email "github-actions[bot]@users.noreply.github.com"
-            git add -f signing/aracmedya.jks.enc
-            git commit -m "Bulut sabit imza anahtari olusturuldu (sifreli)"
-            git pull --rebase origin main || true
-            git push origin HEAD:main
+          if [ ! -f "signing/aracmedya.jks.enc" ]; then
+            echo "HATA: Şifreli imza anahtarı signing/aracmedya.jks.enc bulunamadı."
+            exit 1
           fi
-          ls -lh aracmedya.jks
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 \
+            -in signing/aracmedya.jks.enc \
+            -out aracmedya.jks \
+            -pass env:KEYSTORE_PASSWORD
 
-      - name: aauto-sdk JAR Hazırla
+      - name: Android Auto SDK JAR'ını hazırla
         run: |
           mkdir -p app/libs
           curl --fail --location --retry 3 --retry-delay 3 \
@@ -86,38 +75,39 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: İmzalı Release APK ve Android 15 Kurulum APK Derle
+      - name: İmzalı Play Store App Bundle ve test APK derle
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
-          gradle :app:assembleRelease --no-daemon --stacktrace
-          mkdir -p kurulum/src/main/assets
-          cp app/build/outputs/apk/release/app-release.apk kurulum/src/main/assets/app.apk
-          gradle :kurulum:assembleRelease --no-daemon --stacktrace
+          gradle :app:bundleRelease :app:assembleRelease --no-daemon --stacktrace
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk dist/AracMedya.apk
-          cp kurulum/build/outputs/apk/release/kurulum-release.apk dist/AracMedya-Kurulum.apk
+          cp app/build/outputs/bundle/release/app-release.aab dist/Oscar-PlayStore.aab
+          cp app/build/outputs/apk/release/app-release.apk dist/Oscar.apk
 
-      - name: APK Dosyalarını İndirilebilir Yap
+      - name: İmzalı Android paketlerini artifact olarak yükle
         uses: actions/upload-artifact@v4
         with:
-          name: AracMedya-APK-Paketi
-          path: dist/*.apk
+          name: Oscar-Android-Release
+          path: |
+            dist/Oscar-PlayStore.aab
+            dist/Oscar.apk
+          if-no-files-found: error
 
-      - name: Public yayın deposuna kullanıcı dosyalarını aktar
-        if: github.ref == 'refs/heads/main'
+      - name: Yayın deposunu kontrol et
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/checkout@v4
         with:
-          repository: bkmlojfiloyonetimi-gif/AracMedya-Yayin
+          repository: oscar1907-fb/OscarMedya-Yayin
           token: ${{ secrets.PUBLIC_RELEASE_TOKEN }}
           path: public-release
 
-      - name: Public site dosyalarını güncelle
-        if: github.ref == 'refs/heads/main'
+      - name: Yayın sitesi dosyalarını güncelle
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.PUBLIC_RELEASE_TOKEN }}
         run: |
           cp docs/index.html public-release/index.html
+          cp docs/admin.html public-release/admin.html
           cp docs/duyuru.json public-release/duyuru.json
           public_kokpit_url=$(jq -r '.kokpitUrl // empty' public-release/remote_config.json 2>/dev/null || true)
           jq --arg publicKokpitUrl "$public_kokpit_url" \
@@ -126,21 +116,21 @@ jobs:
           cd public-release
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add index.html duyuru.json remote_config.json
+          git add index.html admin.html duyuru.json remote_config.json
           if ! git diff --cached --quiet; then
-            git commit -m "Update public download site"
+            git commit -m "Update Oscar publication site"
             git push
           fi
 
-      - name: Public GitHub Release yayınla
-        if: github.ref == 'refs/heads/main'
+      - name: Oscar GitHub Release yayınla
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
-          name: Araç Medya v1.0.${{ github.run_number }}
+          name: Oscar v1.0.${{ github.run_number }}
           make_latest: true
-          repository: bkmlojfiloyonetimi-gif/AracMedya-Yayin
+          repository: oscar1907-fb/OscarMedya-Yayin
           token: ${{ secrets.PUBLIC_RELEASE_TOKEN }}
           files: |
-            dist/AracMedya-Kurulum.apk
-            dist/AracMedya.apk
+            dist/Oscar-PlayStore.aab
+            dist/Oscar.apk

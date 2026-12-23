@@ -25,7 +25,7 @@
             android:layout_marginBottom="10dp">
 
             <TextView android:id="@+id/txtHomeClock" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="16:35" android:textSize="18sp" android:textStyle="bold" android:textColor="#FFFFFF" android:layout_marginRight="10dp" />
-            <TextView android:id="@+id/txtHomeTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="MEDIA CAR" android:textSize="13sp" android:textStyle="bold" android:singleLine="true" android:ellipsize="end" />
+            <TextView android:id="@+id/txtHomeTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Oscar" android:textSize="13sp" android:textStyle="bold" android:singleLine="true" android:ellipsize="end" />
             <TextView android:id="@+id/txtHomeLicenseBadge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="24s Deneme" android:textSize="11sp" android:textStyle="bold" android:paddingLeft="8dp" android:paddingRight="8dp" android:paddingTop="4dp" android:paddingBottom="4dp" android:layout_marginRight="6dp" />
             <Button android:id="@+id/btnNotificationsHome" android:layout_width="38dp" android:layout_height="34dp" android:text="🔔" android:textSize="13sp" android:padding="0dp" android:layout_marginRight="6dp" />
             <Button android:id="@+id/btnOrientHome" android:layout_width="wrap_content" android:layout_height="34dp" android:text="🔄 Oto" android:textSize="11sp" android:textAllCaps="false" android:paddingLeft="10dp" android:paddingRight="10dp" android:layout_marginRight="6dp" />
@@ -102,7 +102,7 @@
 
                             <LinearLayout android:id="@+id/tvTopBar" android:layout_width="match_parent" android:layout_height="38dp" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginBottom="6dp">
                                 <TextView android:id="@+id/txtNowPlaying" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1.15" android:text="Kanal Seçin" android:textSize="15sp" android:textStyle="bold" android:singleLine="true" android:ellipsize="end" />
-                                <TextView android:id="@+id/txtTvBrandTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="MEDIA CAR  TV" android:textSize="15sp" android:textStyle="bold" android:letterSpacing="0.08" android:gravity="center" android:singleLine="true" android:ellipsize="end" />
+                                <TextView android:id="@+id/txtTvBrandTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="OSCAR TV" android:textSize="15sp" android:textStyle="bold" android:letterSpacing="0.08" android:gravity="center" android:singleLine="true" android:ellipsize="end" />
                                 <LinearLayout android:layout_width="wrap_content" android:layout_height="match_parent" android:orientation="horizontal" android:gravity="center_vertical">
                                     <Button android:id="@+id/btnFavCurrent" android:layout_width="32dp" android:layout_height="30dp" android:text="☆" android:textSize="15sp" android:gravity="center" android:padding="0dp" android:layout_marginRight="4dp" />
                                     <Button android:id="@+id/btnToggleChannelList" android:layout_width="32dp" android:layout_height="30dp" android:text="☰" android:textSize="12sp" android:gravity="center" android:padding="0dp" android:layout_marginRight="4dp" />
@@ -254,7 +254,7 @@
 
                         <LinearLayout android:layout_width="match_parent" android:layout_height="38dp" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginBottom="6dp">
                             <TextView android:id="@+id/txtRadioTopName" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1.15" android:text="Bir Radyo Seçin" android:textSize="15sp" android:textStyle="bold" android:singleLine="true" android:ellipsize="end" />
-                            <TextView android:id="@+id/txtRadioBrandTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="MEDIA CAR  RADYO" android:textSize="14sp" android:textStyle="bold" android:letterSpacing="0.06" android:gravity="center" android:singleLine="true" android:ellipsize="end" />
+                            <TextView android:id="@+id/txtRadioBrandTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="OSCAR RADYO" android:textSize="14sp" android:textStyle="bold" android:letterSpacing="0.06" android:gravity="center" android:singleLine="true" android:ellipsize="end" />
                             <Button android:id="@+id/btnRadioFav" android:layout_width="34dp" android:layout_height="30dp" android:text="☆" android:textSize="16sp" android:gravity="center" android:padding="0dp" android:layout_marginRight="6dp" />
                             <TextView android:id="@+id/txtRadioClock" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="20:24" android:textSize="16sp" android:textStyle="bold" />
                         </LinearLayout>
@@ -454,10 +454,6 @@
                                         <Button android:id="@+id/btnFixHealthBattery" android:layout_width="wrap_content" android:layout_height="34dp" android:text="Pil Ayarı" android:textSize="11sp" android:textAllCaps="false" android:paddingLeft="10dp" android:paddingRight="10dp" />
                                     </LinearLayout>
 
-                                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
-                                        <TextView android:id="@+id/txtHealthKurulum" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Kurulum Köprüsü: Kontrol ediliyor..." android:textSize="12sp" android:layout_marginRight="8dp" />
-                                        <Button android:id="@+id/btnFixHealthKurulum" android:layout_width="wrap_content" android:layout_height="34dp" android:text="Kurulum'u Aç" android:textSize="11sp" android:textAllCaps="false" android:paddingLeft="10dp" android:paddingRight="10dp" />
-                                    </LinearLayout>
                                 </LinearLayout>
 
                                 <LinearLayout android:id="@+id/cardMaintenance" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="14dp">
@@ -603,7 +599,7 @@
                                 <LinearLayout android:id="@+id/adminKokpitConfigBox" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginBottom="12dp" android:visibility="gone">
                                     <TextView android:id="@+id/txtAppNameLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="🛡 Genel Uygulama Adı (Tüm Telefonlarda Değişir):" android:textStyle="bold" android:layout_marginBottom="6dp" />
                                     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginBottom="8dp">
-                                        <EditText android:id="@+id/editGlobalAppName" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="1" android:hint="Örn: BKM CAR PRO" android:padding="10dp" android:singleLine="true" />
+                                        <EditText android:id="@+id/editGlobalAppName" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="1" android:hint="Örn: Oscar" android:padding="10dp" android:singleLine="true" />
                                         <Button android:id="@+id/btnSaveGlobalAppName" android:layout_width="wrap_content" android:layout_height="42dp" android:text="Kaydet &amp; Yayınla" android:textSize="11sp" android:textAllCaps="false" android:textColor="#FFFFFF" android:paddingLeft="12dp" android:paddingRight="12dp" android:layout_marginLeft="8dp" />
                                     </LinearLayout>
                                     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginBottom="12dp">
@@ -645,26 +641,30 @@
     <!-- 3. YOUTUBE TAM EKRAN -->
     <FrameLayout android:id="@+id/fullscreenWebContainer" android:layout_width="match_parent" android:layout_height="match_parent" android:background="#000000" android:visibility="gone" />
 
-    <!-- 4. GERÇEK GOOGLE ŞİFRE DOĞRULAMALI GİRİŞ & LİSANS KİLİT EKRANI -->
+    <!-- 4. Compact Google account verification and license gate -->
     <LinearLayout android:id="@+id/panelAuthGate" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center" android:padding="12dp" android:background="#F5090D16" android:visibility="gone">
-        <LinearLayout android:id="@+id/authCardBox" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="12dp" android:background="@drawable/btn_3d_card">
+        <LinearLayout android:id="@+id/authCardBox" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="12dp" android:background="@drawable/btn_3d_card">
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginBottom="6dp">
                 <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-                    <TextView android:id="@+id/txtGateTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="🚗 MEDIA CAR — Google Doğrulama" android:textSize="16sp" android:textStyle="bold" />
-                    <TextView android:id="@+id/txtGateSubtitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Güvenli giriş için Google hesabınızla oturum açın. YouTube ve Chrome otomatik bağlanır." android:textSize="11sp" />
+                    <TextView android:id="@+id/txtGateTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Oscar — Google Doğrulama" android:textSize="16sp" android:textStyle="bold" />
+                    <TextView android:id="@+id/txtGateSubtitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="E-posta Adresi (Gmail) Google tarafından doğrulanır. Oscar, Google hesap şifrenizi istemez." android:textSize="11sp" />
                 </LinearLayout>
                 <Button android:id="@+id/btnGateReload" android:layout_width="36dp" android:layout_height="34dp" android:text="↻" android:padding="0dp" android:layout_marginRight="4dp" />
                 <Button android:id="@+id/btnGateWebKb" android:layout_width="wrap_content" android:layout_height="34dp" android:text="⌨ Klavye" android:textSize="11sp" android:textAllCaps="false" android:paddingLeft="10dp" android:paddingRight="10dp" />
             </LinearLayout>
 
-            <LinearLayout android:id="@+id/gateLoginSection" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical">
-                <WebView android:id="@+id/gateAuthWebView" android:layout_width="match_parent" android:layout_height="match_parent" />
+            <LinearLayout android:id="@+id/gateLoginSection" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                <EditText android:id="@+id/editGateEmail" android:layout_width="match_parent" android:layout_height="44dp" android:hint="E-posta Adresi (Gmail)" android:inputType="textEmailAddress" android:singleLine="true" android:layout_marginBottom="4dp" />
+                <EditText android:id="@+id/editGatePassword" android:layout_width="match_parent" android:layout_height="44dp" android:hint="Oscar Hesap Şifresi (Lisans Anahtarı)" android:inputType="textPassword" android:singleLine="true" android:layout_marginBottom="4dp" />
+                <CheckBox android:id="@+id/checkGateRememberMe" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Beni Hatırla" android:checked="true" android:textColor="#101827" />
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Google ile e-posta doğrulama (Google hesap şifreniz Oscar'a gönderilmez)" android:textSize="12sp" android:textStyle="bold" android:layout_marginBottom="4dp" />
+                <WebView android:id="@+id/gateAuthWebView" android:layout_width="match_parent" android:layout_height="220dp" />
             </LinearLayout>
 
-            <LinearLayout android:id="@+id/gateLockSection" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:padding="12dp" android:visibility="gone">
+            <LinearLayout android:id="@+id/gateLockSection" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center" android:padding="12dp" android:visibility="gone">
                 <TextView android:id="@+id/txtGateDeviceId" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Cihaz: CAR-0000-0000" android:textSize="13sp" android:gravity="center" android:layout_marginBottom="10dp" />
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginBottom="10dp">
-                    <EditText android:id="@+id/editGateLicKey" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:hint="ABOX-UNL1-XXXX-XXXX-XXXX" android:padding="10dp" android:singleLine="true" android:layout_marginRight="6dp" />
+                    <EditText android:id="@+id/editGateLicKey" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:hint="Lisans Anahtarı" android:padding="10dp" android:singleLine="true" android:layout_marginRight="6dp" />
                     <Button android:id="@+id/btnGateLicKb" android:layout_width="44dp" android:layout_height="44dp" android:text="⌨" />
                 </LinearLayout>
                 <Button android:id="@+id/btnGateActivate" android:layout_width="match_parent" android:layout_height="46dp" android:text="🔓 Lisansı Doğrula ve Kilidi Aç" android:textAllCaps="false" android:textStyle="bold" android:textColor="#FFFFFF" android:layout_marginBottom="8dp" />
