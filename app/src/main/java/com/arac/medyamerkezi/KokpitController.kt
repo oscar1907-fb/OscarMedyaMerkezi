@@ -621,6 +621,8 @@ class KokpitController(private val context: Context, private val rootView: View)
     private var adminSearchQuery = ""
 
     private val qualityOptions = intArrayOf(0, 1080, 720, 480)
+    private val remoteConfigRefreshIntervalMs = 30_000L
+    private var lastRemoteConfigRefreshMs = 0L
     private val hideHudRunnable = Runnable {
         tvFullscreenHud.visibility = View.GONE
         btnExitFullscreen.visibility = View.GONE
@@ -640,6 +642,10 @@ class KokpitController(private val context: Context, private val rootView: View)
             if (now - lastLicenseIndicatorsUpdateMs >= 20_000L) {
                 lastLicenseIndicatorsUpdateMs = now
                 updateLicenseIndicators()
+            }
+            if (now - lastRemoteConfigRefreshMs >= remoteConfigRefreshIntervalMs) {
+                lastRemoteConfigRefreshMs = now
+                refreshRemoteConfig()
             }
             mainHandler.postDelayed(this, 1000)
         }
@@ -782,12 +788,8 @@ class KokpitController(private val context: Context, private val rootView: View)
         ensureNotificationPermissionAndSync()
         checkAuthAndStart()
 
-        licenseManager.syncRemoteAppName { _ ->
-            mainHandler.post {
-                refreshAppNameUi()
-                updateLicenseIndicators()
-            }
-        }
+        lastRemoteConfigRefreshMs = SystemClock.elapsedRealtime()
+        refreshRemoteConfig()
 
         mainHandler.postDelayed({
             AnnouncementManager.checkAnnouncement(
@@ -2317,6 +2319,7 @@ class KokpitController(private val context: Context, private val rootView: View)
                 ensureLocationPermissionForKokpit()
                 val url = licenseManager.getKokpitUrl()
                 openWeb(url, showBar = false, appKey = "")
+                refreshRemoteConfig()
             }
             "settings" -> { txtWorkspaceTitle.text = "Ayarlar"; showSettingsPanel(0) }
             else -> {
@@ -5143,6 +5146,20 @@ class KokpitController(private val context: Context, private val rootView: View)
         btnExitWebImmersive.visibility = View.GONE
         animateSmoothEntry(panelWeb)
         webView.onResume(); webView.loadUrl(url)
+    }
+
+    private fun refreshRemoteConfig() {
+        val previousKokpitUrl = licenseManager.getKokpitUrl()
+        licenseManager.syncRemoteAppName { _ ->
+            mainHandler.post {
+                refreshAppNameUi()
+                updateLicenseIndicators()
+                val latestKokpitUrl = licenseManager.getKokpitUrl()
+                if (latestKokpitUrl != previousKokpitUrl && currentAppId == "kokpit") {
+                    openWeb(latestKokpitUrl, showBar = false, appKey = "")
+                }
+            }
+        }
     }
 
     private fun showSettingsPanel(initialTab: Int) {
