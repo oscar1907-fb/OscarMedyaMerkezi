@@ -47,20 +47,24 @@ jobs:
 
       - name: Sabit imza anahtarını hazırla
         env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ -z "$KEYSTORE_PASSWORD" ]; then
-            echo "HATA: KEYSTORE_PASSWORD GitHub Secret olarak tanımlanmalı."
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || \
+             [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "HATA: KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS ve KEY_PASSWORD GitHub Actions secret'ları tanımlanmalı."
             exit 1
           fi
-          if [ ! -f "signing/aracmedya.jks.enc" ]; then
-            echo "HATA: Şifreli imza anahtarı signing/aracmedya.jks.enc bulunamadı."
+          keystore_file="$RUNNER_TEMP/oscar-upload.jks"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore_file"
+          if [ ! -s "$keystore_file" ]; then
+            echo "HATA: KEYSTORE_BASE64 geçerli, boş olmayan bir keystore üretmedi."
             exit 1
           fi
-          openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 \
-            -in signing/aracmedya.jks.enc \
-            -out aracmedya.jks \
-            -pass env:KEYSTORE_PASSWORD
+          keytool -list -keystore "$keystore_file" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+          echo "KEYSTORE_FILE=$keystore_file" >> "$GITHUB_ENV"
 
       - name: Android Auto SDK JAR'ını hazırla
         run: |
@@ -73,16 +77,28 @@ jobs:
       - name: Gradle Kur
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.7'
+          gradle-version: '8.11.1'
 
       - name: İmzalı Play Store App Bundle ve test APK derle
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           gradle :app:bundleRelease :app:assembleRelease --no-daemon --stacktrace
           mkdir -p dist
           cp app/build/outputs/bundle/release/app-release.aab dist/Oscar-PlayStore.aab
           cp app/build/outputs/apk/release/app-release.apk dist/Oscar.apk
+
+      - name: İmzaları doğrula
+        run: |
+          jarsigner -verify dist/Oscar-PlayStore.aab
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          if [ -z "$apksigner" ]; then
+            echo "HATA: Android SDK apksigner aracı bulunamadı."
+            exit 1
+          fi
+          "$apksigner" verify --verbose dist/Oscar.apk
 
       - name: İmzalı Android paketlerini artifact olarak yükle
         uses: actions/upload-artifact@v4

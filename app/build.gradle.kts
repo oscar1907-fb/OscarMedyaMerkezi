@@ -7,27 +7,30 @@ val buildRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
 
 android {
     namespace = "com.arac.medyamerkezi"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.oscar.medya"
         minSdk = 26
-        targetSdk = 34
+        targetSdk = 36
         versionCode = buildRunNumber
         versionName = "1.0.$buildRunNumber"
     }
 
-    val ksFile = rootProject.file("aracmedya.jks")
-    val ksPass = System.getenv("KEYSTORE_PASSWORD") ?: ""
-    val hasReleaseKey = ksFile.exists() && ksPass.isNotEmpty()
+    val keystorePath = System.getenv("KEYSTORE_FILE")
+    val keystorePassword = System.getenv("KEYSTORE_PASSWORD")
+    val keyAlias = System.getenv("KEY_ALIAS")
+    val keyPassword = System.getenv("KEY_PASSWORD")
+    val hasReleaseKey = listOf(keystorePath, keystorePassword, keyAlias, keyPassword)
+        .all { !it.isNullOrBlank() }
 
     signingConfigs {
         if (hasReleaseKey) {
             create("release") {
-                storeFile = ksFile
-                storePassword = ksPass
-                keyAlias = "aracmedya"
-                keyPassword = ksPass
+                storeFile = rootProject.file(requireNotNull(keystorePath))
+                storePassword = requireNotNull(keystorePassword)
+                this.keyAlias = requireNotNull(keyAlias)
+                this.keyPassword = requireNotNull(keyPassword)
             }
         }
     }
