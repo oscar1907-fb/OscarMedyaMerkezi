@@ -105,6 +105,7 @@ jobs:
           path: dist/*.apk
 
       - name: Public yayın deposuna kullanıcı dosyalarını aktar
+        if: github.ref == 'refs/heads/main'
         uses: actions/checkout@v4
         with:
           repository: bkmlojfiloyonetimi-gif/AracMedya-Yayin
@@ -112,6 +113,7 @@ jobs:
           path: public-release
 
       - name: Public site dosyalarını güncelle
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.PUBLIC_RELEASE_TOKEN }}
         run: |
@@ -131,6 +133,7 @@ jobs:
           fi
 
       - name: Public GitHub Release yayınla
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
