@@ -1952,7 +1952,11 @@ class KokpitController(private val context: Context, private val rootView: View)
             savePlaylists(); renderSettingsPlaylists(); buildPlaylistChips()
             refreshSharedMediaCatalog(forceLists = true)
             if (!isIptvActiveMode) { allChannels.clear(); filteredChannels.clear() }
-            Toast.makeText(context, "Varsayılan M3U listeleri geri yüklendi! Ortak listeler yenilendi; Xtream hesaplarınız korundu.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                context,
+                "Varsayılan ve gizlenmiş ortak M3U listeleri geri yüklendi; kişisel M3U ve Xtream listeleriniz korundu.",
+                Toast.LENGTH_SHORT
+            ).show()
         }
 
         if (!isPhoneDevice) {
