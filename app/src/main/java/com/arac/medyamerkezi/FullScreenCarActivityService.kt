@@ -286,8 +286,11 @@ class FullScreenCarActivityService : CarAppService() {
             if (!dragging) {
                 dragging = true
                 val scrollAnchor = controller?.getFilmScrollAnchor()
-                touchX = scrollAnchor?.x ?: if (hasLastTouch) lastTouchX else width / 2f
-                touchY = scrollAnchor?.y ?: if (hasLastTouch) lastTouchY else height / 2f
+                val frame = contentFrame
+                touchX = scrollAnchor?.x?.plus(frame?.paddingLeft ?: 0)
+                    ?: if (hasLastTouch) lastTouchX else width / 2f
+                touchY = scrollAnchor?.y?.plus(frame?.paddingTop ?: 0)
+                    ?: if (hasLastTouch) lastTouchY else height / 2f
                 dragStartTime = SystemClock.uptimeMillis()
                 dispatchTouch(MotionEvent.ACTION_DOWN, touchX, touchY, dragStartTime)
             }
