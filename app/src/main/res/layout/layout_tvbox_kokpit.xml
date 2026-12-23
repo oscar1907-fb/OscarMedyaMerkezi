@@ -617,7 +617,7 @@
                                     </LinearLayout>
                                 </LinearLayout>
 
-                                <Button android:id="@+id/btnResetDefaults" android:layout_width="wrap_content" android:layout_height="40dp" android:text="🔄 Varsayılan Pro Türk TV Listesini Geri Yükle" android:textAllCaps="false" android:paddingLeft="14dp" android:paddingRight="14dp" />
+                                <Button android:id="@+id/btnResetDefaults" android:layout_width="wrap_content" android:layout_height="40dp" android:text="🔄 Varsayılan M3U Listelerini Geri Yükle" android:textAllCaps="false" android:paddingLeft="14dp" android:paddingRight="14dp" />
                             </LinearLayout>
                         </ScrollView>
 

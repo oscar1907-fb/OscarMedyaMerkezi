@@ -93,7 +93,8 @@ class KokpitController(private val context: Context, private val rootView: View)
         val name: String,
         val url: String,
         val isShared: Boolean = false,
-        val sharedId: String? = null
+        val sharedId: String? = null,
+        val isDefault: Boolean = false
     )
     data class MediaFileItem(val title: String, val uri: Uri, val type: String)
     data class AppTile(val id: String, val title: String, val url: String = "", val supportsCredentials: Boolean = false)
@@ -1946,8 +1947,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         }
         btnResetDefaults.setOnClickListener {
             getProfilePrefs().edit().remove("hidden_shared_live_ids").apply()
-            playlists.clear()
-            addDefaultPlaylists()
+            if (playlists.none { it.isDefault }) addDefaultPlaylists()
             applySharedMediaSources(sharedMediaSources.toList())
             savePlaylists(); renderSettingsPlaylists(); buildPlaylistChips()
             refreshSharedMediaCatalog(forceLists = true)
@@ -3409,8 +3409,10 @@ class KokpitController(private val context: Context, private val rootView: View)
                     val show = visibleSeriesShows[position]
                     val selected = selectedSeriesShow?.title == show.title
                     val root = view.findViewById(R.id.seriesRowRoot) as LinearLayout
+                    val poster = view.findViewById(R.id.imgSeriesRowPoster) as ImageView
                     val title = view.findViewById(R.id.txtSeriesRowTitle) as TextView
                     val subtitle = view.findViewById(R.id.txtSeriesRowSubtitle) as TextView
+                    bindSeriesPoster(poster, show.poster)
                     root.background = ThemeEngine.roundedBox(
                         context,
                         if (selected) pack.accent else pack.cardBg,
@@ -3451,6 +3453,7 @@ class KokpitController(private val context: Context, private val rootView: View)
                     val view = convertView ?: LayoutInflater.from(context).inflate(R.layout.item_series_row, parent, false)
                     val pack = currentPack()
                     val root = view.findViewById(R.id.seriesRowRoot) as LinearLayout
+                    val poster = view.findViewById(R.id.imgSeriesRowPoster) as ImageView
                     val title = view.findViewById(R.id.txtSeriesRowTitle) as TextView
                     val subtitle = view.findViewById(R.id.txtSeriesRowSubtitle) as TextView
                     root.background = ThemeEngine.roundedBox(context, pack.cardBg, pack.cardBorder, 9f)
@@ -3458,14 +3461,20 @@ class KokpitController(private val context: Context, private val rootView: View)
                     subtitle.setTextColor(pack.textSecondary)
                     when (val entry = seriesDetailItems[position]) {
                         is SeriesBrowserEntry.SeasonFolder -> {
+                            bindSeriesPoster(
+                                poster,
+                                entry.episodes.firstOrNull { it.item.logo.isNotBlank() }?.item?.logo.orEmpty()
+                            )
                             title.text = "${entry.season}. Sezon"
                             subtitle.text = "${entry.episodes.size} bölüm • Görüntülemek için seçin"
                         }
                         is SeriesBrowserEntry.EpisodeItem -> {
+                            bindSeriesPoster(poster, entry.episode.item.logo)
                             title.text = entry.episode.label
                             subtitle.text = "${entry.episode.season}. Sezon • ${entry.episode.episode}. Bölüm"
                         }
                         is SeriesBrowserEntry.ShowFolder -> {
+                            bindSeriesPoster(poster, entry.show.poster)
                             title.text = entry.show.title
                             subtitle.text = "${entry.show.episodes.size} bölüm"
                         }
@@ -3490,6 +3499,19 @@ class KokpitController(private val context: Context, private val rootView: View)
             seriesBrowseLevel == SeriesBrowseLevel.EPISODES -> "${selectedShow.title} • ${selectedSeriesSeason}. Sezon"
             else -> selectedShow.title
         }
+    }
+
+    private fun bindSeriesPoster(imageView: ImageView, imageUrl: String) {
+        Glide.with(imageView).clear(imageView)
+        imageView.setImageDrawable(AppIcons.createIcon(context, "series"))
+        if (imageUrl.isBlank()) return
+        Glide.with(imageView)
+            .load(imageUrl)
+            .centerCrop()
+            .override(168, 216)
+            .dontAnimate()
+            .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
+            .into(imageView)
     }
 
     private fun selectSeriesShow(show: SeriesShow) {
@@ -4362,9 +4384,15 @@ class KokpitController(private val context: Context, private val rootView: View)
         playlists.add(
             PlaylistItem(
                 "Pro Türk TV",
-                "https://m3u.ch/pl/cad153c8a0017ddd0ed9d94626d4e839_ae67b8c979274afbf65045873f61a3ec.m3u"
+                DEFAULT_PRO_TURK_TV_M3U_URL,
+                isDefault = true
             )
         )
+    }
+
+    private companion object {
+        const val DEFAULT_PRO_TURK_TV_M3U_URL =
+            "https://m3u.ch/pl/cad153c8a0017ddd0ed9d94626d4e839_ae67b8c979274afbf65045873f61a3ec.m3u"
     }
 
     private fun isXtreamLikePlaylist(item: PlaylistItem): Boolean {
@@ -4385,7 +4413,14 @@ class KokpitController(private val context: Context, private val rootView: View)
                 val arr = JSONArray(jsonStr)
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
-                    playlists.add(PlaylistItem(o.getString("name"), o.getString("url")))
+                    val url = o.getString("url")
+                    playlists.add(
+                        PlaylistItem(
+                            name = if (url == DEFAULT_PRO_TURK_TV_M3U_URL) "Pro Türk TV" else o.getString("name"),
+                            url = url,
+                            isDefault = url == DEFAULT_PRO_TURK_TV_M3U_URL
+                        )
+                    )
                 }
             } catch (_: Exception) { addDefaultPlaylists() }
 
@@ -4540,27 +4575,32 @@ class KokpitController(private val context: Context, private val rootView: View)
                 ).apply { bottomMargin = 10 }
             }
             val tv = TextView(context).apply {
-                val sourceType = if (item.isShared) "☁ Ortak / Otomatik" else "Kişisel"
-                text = "$sourceType\n${item.name}\n${item.url}"; textSize = 12f; setTextColor(pack.textPrimary)
+                val sourceType = when {
+                    item.isShared -> "☁ Ortak / Otomatik"
+                    item.isDefault -> "Varsayılan / Kişisel"
+                    else -> "Kişisel"
+                }
+                val displayName = if (item.isDefault) "Pro Türk TV" else item.name
+                text = "$sourceType\n$displayName\n${item.url}"; textSize = 12f; setTextColor(pack.textPrimary)
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
             val delBtn = Button(context).apply {
-                text = if (item.isShared) "Gizle" else "🗑 Sil"
+                text = if (item.isShared || item.isDefault) "Gizle" else "🗑 Sil"
                 textSize = 11f; isAllCaps = false; setTextColor(0xFFFFFFFF.toInt())
                 background = ThemeEngine.roundedBox(context, 0xFFDC2626.toInt(), 0xFF991B1B.toInt(), 8f)
                 setPadding(16, 0, 16, 0)
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, 76)
                 setOnClickListener {
                     AlertDialog.Builder(context)
-                        .setTitle(if (item.isShared) "Ortak Listeyi Gizle" else "Listeyi Sil")
+                        .setTitle(if (item.isShared || item.isDefault) "Listeyi Gizle" else "Listeyi Sil")
                         .setMessage(
-                            if (item.isShared) {
+                            if (item.isShared || item.isDefault) {
                                 "'${item.name}' yalnızca bu cihazda gizlenecek. Varsayılan listeleri geri yükleyince tekrar görünür."
                             } else {
                                 "'${item.name}' listesini silmek istediğinize emin misiniz?"
                             }
                         )
-                        .setPositiveButton(if (item.isShared) "Bu Cihazda Gizle" else "Evet, Sil") { _, _ ->
+                        .setPositiveButton(if (item.isShared || item.isDefault) "Bu Cihazda Gizle" else "Evet, Sil") { _, _ ->
                             if (item.isShared) {
                                 val id = item.sharedId
                                 if (id != null) {
@@ -4579,7 +4619,7 @@ class KokpitController(private val context: Context, private val rootView: View)
                             buildPlaylistChips()
                             Toast.makeText(
                                 context,
-                                if (item.isShared) "${item.name} bu cihazda gizlendi." else "${item.name} silindi.",
+                                if (item.isShared || item.isDefault) "${item.name} bu cihazda gizlendi." else "${item.name} silindi.",
                                 Toast.LENGTH_SHORT
                             ).show()
                         }
