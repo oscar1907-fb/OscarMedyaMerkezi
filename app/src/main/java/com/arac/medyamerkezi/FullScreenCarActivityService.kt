@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import android.view.InputDevice
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
@@ -251,6 +252,7 @@ class FullScreenCarActivityService : CarAppService() {
         override fun onSurfaceDestroyed(surfaceContainer: SurfaceContainer) {
             handler.removeCallbacks(dragEnd)
             handler.removeCallbacks(tapUp)
+            cancelActiveTouch()
             tapping = false
             dragging = false
             controller?.pauseMediaForSurfaceLoss()
@@ -283,8 +285,9 @@ class FullScreenCarActivityService : CarAppService() {
             handler.removeCallbacks(dragEnd)
             if (!dragging) {
                 dragging = true
-                touchX = if (hasLastTouch) lastTouchX else width / 2f
-                touchY = if (hasLastTouch) lastTouchY else height / 2f
+                val scrollAnchor = controller?.getFilmScrollAnchor()
+                touchX = scrollAnchor?.x ?: if (hasLastTouch) lastTouchX else width / 2f
+                touchY = scrollAnchor?.y ?: if (hasLastTouch) lastTouchY else height / 2f
                 dragStartTime = SystemClock.uptimeMillis()
                 dispatchTouch(MotionEvent.ACTION_DOWN, touchX, touchY, dragStartTime)
             }
@@ -299,6 +302,7 @@ class FullScreenCarActivityService : CarAppService() {
 
         override fun onFling(vx: Float, vy: Float) {
             endDrag()
+            controller?.flingFilmGrid(vx, vy)
         }
 
         override fun onScale(x: Float, y: Float, factor: Float) {
@@ -314,6 +318,11 @@ class FullScreenCarActivityService : CarAppService() {
             dragEnd.run()
         }
 
+        private fun cancelActiveTouch() {
+            if (!tapping && !dragging) return
+            dispatchTouch(MotionEvent.ACTION_CANCEL, touchX, touchY, if (dragging) dragStartTime else touchDownTime)
+        }
+
         private fun dispatchTouch(action: Int, x: Float, y: Float, downTime: Long) {
             val target = contentRoot ?: return
             val frame = contentFrame ?: return
@@ -325,12 +334,30 @@ class FullScreenCarActivityService : CarAppService() {
                 0f,
                 (target.height - 1).coerceAtLeast(0).toFloat()
             )
+            val properties = MotionEvent.PointerProperties().apply {
+                id = 0
+                toolType = MotionEvent.TOOL_TYPE_FINGER
+            }
+            val coordinates = MotionEvent.PointerCoords().apply {
+                this.x = targetX
+                this.y = targetY
+                pressure = if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) 0f else 1f
+                size = 0.1f
+            }
             val event = MotionEvent.obtain(
                 downTime,
                 SystemClock.uptimeMillis(),
                 action,
-                targetX,
-                targetY,
+                1,
+                arrayOf(properties),
+                arrayOf(coordinates),
+                0,
+                0,
+                1f,
+                1f,
+                0,
+                0,
+                InputDevice.SOURCE_TOUCHSCREEN,
                 0
             )
             target.dispatchTouchEvent(event)
