@@ -14,6 +14,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Outline
+import android.graphics.PointF
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
@@ -3085,9 +3086,37 @@ class KokpitController(private val context: Context, private val rootView: View)
         moveFilmPlayerTo(panelFilms)
         filmPlayerContainer.visibility = View.GONE
         filmBrowserLayout.visibility = View.VISIBLE
+        editFilmSearch.clearFocus()
+        carKeyboard.hide()
         animateSmoothEntry(panelFilms)
         if (allFilms.isEmpty()) fetchFilmsCatalog(forceRefresh = false)
         else filterFilms(editFilmSearch.text.toString())
+    }
+
+    fun getFilmScrollAnchor(): PointF? {
+        if (
+            panelFilms.visibility != View.VISIBLE ||
+            filmBrowserLayout.visibility != View.VISIBLE ||
+            filmPlayerContainer.visibility == View.VISIBLE ||
+            !gridFilms.isShown ||
+            gridFilms.width <= 0 ||
+            gridFilms.height <= 0
+        ) {
+            return null
+        }
+        val rootLocation = IntArray(2)
+        val gridLocation = IntArray(2)
+        rootView.getLocationInWindow(rootLocation)
+        gridFilms.getLocationInWindow(gridLocation)
+        return PointF(
+            gridLocation[0] - rootLocation[0] + gridFilms.width / 2f,
+            gridLocation[1] - rootLocation[1] + gridFilms.height / 2f
+        )
+    }
+
+    fun flingFilmGrid(velocityX: Float, velocityY: Float) {
+        if (getFilmScrollAnchor() == null || kotlin.math.abs(velocityY) <= kotlin.math.abs(velocityX)) return
+        gridFilms.fling(velocityY.toInt())
     }
 
     private fun showSeriesPanel() {
