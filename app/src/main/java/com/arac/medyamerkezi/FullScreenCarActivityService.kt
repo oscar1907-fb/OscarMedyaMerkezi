@@ -96,7 +96,7 @@ class FullScreenCarActivityService : CarAppService() {
             val homeAction = Action.Builder()
                 .setIcon(
                     CarIcon.Builder(
-                        IconCompat.createWithResource(getCarContext(), R.drawable.ic_launcher_oscar)
+                        IconCompat.createWithResource(getCarContext(), R.drawable.ic_auto_oscar)
                     ).build()
                 )
                 .setOnClickListener {

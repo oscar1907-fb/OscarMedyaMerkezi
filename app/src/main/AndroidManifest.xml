@@ -24,7 +24,7 @@
         android:allowBackup="false"
         android:hardwareAccelerated="true"
         android:icon="@mipmap/ic_launcher_oscar"
-        android:roundIcon="@mipmap/ic_launcher_oscar"
+        android:roundIcon="@mipmap/ic_launcher_oscar_round"
         android:label="@string/app_name"
         android:usesCleartextTraffic="true"
         android:theme="@style/Theme.AppCompat.Light.NoActionBar">
@@ -40,7 +40,7 @@
             android:resource="@style/CarTheme" />
         <meta-data
             android:name="com.google.android.gms.car.notification.SmallIcon"
-            android:resource="@drawable/ic_launcher_oscar" />
+            android:resource="@drawable/ic_notification_oscar" />
 
         <activity
             android:name=".PhoneMainActivity"
@@ -59,7 +59,7 @@
         <service
             android:name=".MyCarActivityService"
             android:exported="true"
-            android:icon="@drawable/ic_launcher_oscar"
+            android:icon="@drawable/ic_auto_oscar"
             android:label="@string/car_half_screen_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -72,7 +72,7 @@
         <service
             android:name=".FullScreenCarActivityService"
             android:exported="true"
-            android:icon="@drawable/ic_launcher_oscar"
+            android:icon="@drawable/ic_auto_oscar"
             android:label="@string/app_name">
             <intent-filter>
                 <action android:name="androidx.car.app.CarAppService" />
