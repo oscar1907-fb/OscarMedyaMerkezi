@@ -1028,7 +1028,8 @@ class KokpitController(private val context: Context, private val rootView: View)
         panelWorkspace.visibility = View.GONE
         panelAuthGate.visibility = View.VISIBLE
         txtGateTitle.text = "🔐 ${licenseManager.getAppName()} — Lisans ve Deneme"
-        txtGateSubtitle.text = "24 saatlik deneme cihazınızda başlar. Devam etmek için e-posta ve lisans anahtarınızı girin."
+        txtGateSubtitle.text = "Deneme süresi cihaz başına bir kez 24 saattir. Devam etmek için e-posta ve lisans anahtarınızı girin."
+        btnGateSwitchEmail.text = if (gateReturnToSettings) "Ayarlar'a dön" else "E-posta adresini değiştir"
         gateLoginSection.visibility = View.VISIBLE
         authCardBox.post {
             val availableWidth = (panelAuthGate.width - dp(24)).coerceAtLeast(dp(1))
