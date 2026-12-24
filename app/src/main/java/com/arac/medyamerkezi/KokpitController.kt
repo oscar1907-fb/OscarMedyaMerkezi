@@ -645,8 +645,6 @@ class KokpitController(private val context: Context, private val rootView: View)
                 val playing = result == "true"
                 if (lastWebMediaPlaying != playing) {
                     lastWebMediaPlaying = playing
-                    val title = webView.title?.takeIf { it.isNotBlank() } ?: activeWebAppKey
-                    carMediaSession?.updatePlayback(playing, title, "Web • ${activeWebAppKey}")
                 }
             }
             mainHandler.postDelayed(this, 1200L)
@@ -970,7 +968,6 @@ class KokpitController(private val context: Context, private val rootView: View)
             }
             panelWeb.visibility == View.VISIBLE -> {
                 executeWebMediaCommand("pause")
-                carMediaSession?.updatePlayback(false, webView.title ?: activeWebAppKey, "Web • Duraklatıldı")
             }
             (panelFilms.visibility == View.VISIBLE || panelSeries.visibility == View.VISIBLE) &&
                 filmPlayerContainer.visibility == View.VISIBLE -> {
