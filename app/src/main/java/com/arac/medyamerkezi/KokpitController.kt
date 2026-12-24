@@ -1132,6 +1132,7 @@ class KokpitController(private val context: Context, private val rootView: View)
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 val u = url?.lowercase(Locale.ROOT) ?: ""
+                if (u.contains("google.")) CookieManager.getInstance().flush()
                 if (u.contains("mackolik")) {
                     injectMackolikFix()
                 }
