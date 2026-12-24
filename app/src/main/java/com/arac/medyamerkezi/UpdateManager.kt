@@ -87,12 +87,18 @@ object UpdateManager {
                 }
                 lastAutoPromptedVersion = versionCode
                 try {
-                    manager.startUpdateFlowForResult(
+                    val flowStarted = manager.startUpdateFlowForResult(
                         info,
-                        AppUpdateOptions.newBuilder(updateType).build(),
                         activity,
+                        AppUpdateOptions.newBuilder(updateType).build(),
                         UPDATE_REQUEST_CODE
                     )
+                    if (!flowStarted) {
+                        Log.w("OscarUpdates", "Google Play güncelleme akışı başlatılamadı.")
+                        if (manualCheck) {
+                            Toast.makeText(context, "Google Play güncellemesi başlatılamadı.", Toast.LENGTH_LONG).show()
+                        }
+                    }
                 } catch (error: Exception) {
                     Log.w("OscarUpdates", "Google Play uygulama güncelleme akışı başlatılamadı.", error)
                     if (manualCheck) {
