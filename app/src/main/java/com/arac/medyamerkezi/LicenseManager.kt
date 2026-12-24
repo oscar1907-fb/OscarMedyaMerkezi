@@ -853,7 +853,7 @@ class LicenseManager(private val context: Context) {
         if (!requireAdmin()) return null
         val adminSecret = getAdminSecret()
         if (adminSecret.isEmpty()) {
-            showUiToast("Yönetici kilidi kapalı. Lisans kutusuna ADMIN:ŞİFRENİZ yazıp Etkinleştir'e basın veya E-Tablo menüsünü kullanın.")
+            showUiToast("Yönetici işlemi için önce lisans hesabınızı doğrulayın.")
             return null
         }
 
@@ -871,7 +871,7 @@ class LicenseManager(private val context: Context) {
             return null
         }
         if (!res.optBoolean("ok", false)) {
-            showUiToast("Yetkisiz yönetici şifresi veya sunucu hatası.")
+            showUiToast("Yönetici doğrulaması başarısız oldu veya sunucu hatası oluştu.")
             return null
         }
         recordServerTime(res.optLong("serverNow", 0L))
@@ -925,7 +925,7 @@ class LicenseManager(private val context: Context) {
         if (trimmedInput.startsWith("ADMIN:", ignoreCase = true) && isAdminEmail(cleanMail)) {
             val candidateSecret = trimmedInput.substringAfter(":").trim()
             if (candidateSecret.isEmpty()) {
-                return Pair(false, "ADMIN: sonrasına Apps Script yönetici şifrenizi yazın.")
+                return Pair(false, "Lisans bilgisi eksik.")
             }
             val res = postToServerSync(JSONObject().apply {
                 put("adminSecret", candidateSecret)
@@ -935,7 +935,7 @@ class LicenseManager(private val context: Context) {
                 return Pair(false, "Sunucuya ulaşılamadı. İnterneti kontrol edin.")
             }
             if (!res.optBoolean("ok", false)) {
-                return Pair(false, "Yönetici şifresi sunucu tarafından reddedildi.")
+                return Pair(false, "Yönetici doğrulaması başarısız oldu.")
             }
             recordServerTime(res.optLong("serverNow", 0L))
             saveAdminSecret(candidateSecret)
@@ -1045,7 +1045,7 @@ class LicenseManager(private val context: Context) {
         if (!requireAdmin()) return false
         val adminSecret = getAdminSecret()
         if (adminSecret.isEmpty()) {
-            showUiToast("Önce Lisans kutusuna ADMIN:ŞİFRENİZ yazıp yönetici yetkisini doğrulayın.")
+            showUiToast("Yönetici işlemi için önce lisans hesabınızı doğrulayın.")
             return false
         }
         val cleanKey = key.trim().uppercase(Locale.ROOT)
@@ -1074,7 +1074,7 @@ class LicenseManager(private val context: Context) {
         if (!requireAdmin()) return false
         val adminSecret = getAdminSecret()
         if (adminSecret.isEmpty()) {
-            showUiToast("Önce Lisans kutusuna ADMIN:ŞİFRENİZ yazıp yönetici yetkisini doğrulayın.")
+            showUiToast("Yönetici işlemi için önce lisans hesabınızı doğrulayın.")
             return false
         }
         val cleanKey = key.trim().uppercase(Locale.ROOT)

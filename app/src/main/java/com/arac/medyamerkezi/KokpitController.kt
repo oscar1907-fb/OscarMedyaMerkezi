@@ -10,6 +10,7 @@ import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.res.ColorStateList
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
@@ -54,6 +55,7 @@ import android.webkit.WebViewClient
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
+import android.widget.CompoundButton
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.GridView
@@ -176,6 +178,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     private val tvTopBar = rootView.findViewById(R.id.tvTopBar) as LinearLayout
     private val txtNowPlaying = rootView.findViewById(R.id.txtNowPlaying) as TextView
     private val txtTvBrandTitle = rootView.findViewById(R.id.txtTvBrandTitle) as TextView
+    private val btnTvHome = rootView.findViewById(R.id.btnTvHome) as Button
     private val txtTvClock = rootView.findViewById(R.id.txtTvClock) as TextView
     private val btnFavCurrent = rootView.findViewById(R.id.btnFavCurrent) as Button
     private val btnToggleChannelList = rootView.findViewById(R.id.btnToggleChannelList) as Button
@@ -185,6 +188,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     private val tvZappingOverlay = rootView.findViewById(R.id.tvZappingOverlay) as LinearLayout
     private val txtZappingChannel = rootView.findViewById(R.id.txtZappingChannel) as TextView
     private val btnExitFullscreen = rootView.findViewById(R.id.btnExitFullscreen) as Button
+    private val btnTvHomeFullscreen = rootView.findViewById(R.id.btnTvHomeFullscreen) as Button
     private val tvFullscreenHud = rootView.findViewById(R.id.tvFullscreenHud) as LinearLayout
     private val txtHudTitle = rootView.findViewById(R.id.txtHudTitle) as TextView
     private val txtHudMeta = rootView.findViewById(R.id.txtHudMeta) as TextView
@@ -221,6 +225,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     // Sinema / Filmler Bileşenleri
     private val filmBrowserLayout = rootView.findViewById(R.id.filmBrowserLayout) as LinearLayout
     private val editFilmSearch = rootView.findViewById(R.id.editFilmSearch) as EditText
+    private val btnFilmHome = rootView.findViewById(R.id.btnFilmHome) as Button
     private val btnFilmSearchKb = rootView.findViewById(R.id.btnFilmSearchKb) as Button
     private val btnFilmCategory = rootView.findViewById(R.id.btnFilmCategory) as Button
     private val btnFilmRefresh = rootView.findViewById(R.id.btnFilmRefresh) as Button
@@ -239,6 +244,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     // Dizi Kataloğu
     private val seriesBrowserLayout = rootView.findViewById(R.id.seriesBrowserLayout) as LinearLayout
     private val editSeriesSearch = rootView.findViewById(R.id.editSeriesSearch) as EditText
+    private val btnSeriesHome = rootView.findViewById(R.id.btnSeriesHome) as Button
     private val btnSeriesSearchKb = rootView.findViewById(R.id.btnSeriesSearchKb) as Button
     private val btnSeriesRefresh = rootView.findViewById(R.id.btnSeriesRefresh) as Button
     private val btnSeriesBack = rootView.findViewById(R.id.btnSeriesBack) as Button
@@ -275,6 +281,7 @@ class KokpitController(private val context: Context, private val rootView: View)
 
     // Galeri Bileşenleri
     private val btnGalVideos = rootView.findViewById(R.id.btnGalVideos) as Button
+    private val btnGalleryHome = rootView.findViewById(R.id.btnGalleryHome) as Button
     private val btnGalAudio = rootView.findViewById(R.id.btnGalAudio) as Button
     private val btnGalImages = rootView.findViewById(R.id.btnGalImages) as Button
     private val btnGalRefresh = rootView.findViewById(R.id.btnGalRefresh) as Button
@@ -290,11 +297,13 @@ class KokpitController(private val context: Context, private val rootView: View)
     private val btnGalleryEnterFullscreen = rootView.findViewById(R.id.btnGalleryEnterFullscreen) as Button
     private val btnGalleryResize = rootView.findViewById(R.id.btnGalleryResize) as Button
     private val btnGalleryExitFullscreen = rootView.findViewById(R.id.btnGalleryExitFullscreen) as Button
+    private val btnGalleryHomeFullscreen = rootView.findViewById(R.id.btnGalleryHomeFullscreen) as Button
     private val galleryPlayerView = rootView.findViewById(R.id.galleryPlayerView) as PlayerView
     private val galleryImageView = rootView.findViewById(R.id.galleryImageView) as ImageView
 
     // Ekran Yansıtma Bileşenleri
     private val txtMirrorStatus = rootView.findViewById(R.id.txtMirrorStatus) as TextView
+    private val btnMirrorHome = rootView.findViewById(R.id.btnMirrorHome) as Button
     private val btnStartMirror = rootView.findViewById(R.id.btnStartMirror) as Button
     private val btnStopMirror = rootView.findViewById(R.id.btnStopMirror) as Button
     private val mirrorSurfaceView = rootView.findViewById(R.id.mirrorSurfaceView) as SurfaceView
@@ -321,6 +330,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     // Sol Menülü Ayarlar
     private val settingsLeftMenu = rootView.findViewById(R.id.settingsLeftMenu) as LinearLayout
     private val txtSettingsMenuHeader = rootView.findViewById(R.id.txtSettingsMenuHeader) as TextView
+    private val btnSettingsHome = rootView.findViewById(R.id.btnSettingsHome) as Button
     private val settingsMenuDivider = rootView.findViewById(R.id.settingsMenuDivider) as View
     private val tabM3u = rootView.findViewById(R.id.tabM3u) as Button
     private val tabXtream = rootView.findViewById(R.id.tabXtream) as Button
@@ -593,6 +603,10 @@ class KokpitController(private val context: Context, private val rootView: View)
     private var typeSaved = false
     private var isChannelListVisible = true
     private var isWebImmersive = false
+    private var webImmersiveSidebarWasVisible = false
+    private var webImmersiveTopBarWasVisible = false
+    private var webImmersiveBrowserBarWasVisible = false
+    private var webImmersiveBottomBarWasVisible = false
     private var webShowAddressBar = false
     private var hasUnreadAnnouncement = false
     private var currentGalleryType = "video"
@@ -1318,6 +1332,8 @@ class KokpitController(private val context: Context, private val rootView: View)
             gravity = Gravity.CENTER
             setPadding(dp(6), dp(5), dp(6), dp(5))
             elevation = dp(10).toFloat()
+            isClickable = false
+            isFocusable = false
         }
         val controls = listOf(
             Triple("‹", "Back") {
@@ -1327,8 +1343,7 @@ class KokpitController(private val context: Context, private val rootView: View)
             },
             Triple("⌂", "Home") { showHomeGrid() },
             Triple("⛶", "Fullscreen") {
-                if (customWebView != null) exitWebFullscreen()
-                else toggleWebImmersive(!isWebImmersive)
+                toggleWebFullscreen()
             }
         )
         controls.forEach { (icon, description, action) ->
@@ -1378,6 +1393,8 @@ class KokpitController(private val context: Context, private val rootView: View)
 
     private fun attachWebControls(container: FrameLayout) {
         val bar = webControlsBar ?: return
+        container.isClickable = false
+        container.isFocusable = false
         (bar.parent as? ViewGroup)?.removeView(bar)
         container.addView(
             bar,
@@ -1436,6 +1453,16 @@ class KokpitController(private val context: Context, private val rootView: View)
     }
 
     private fun toggleWebImmersive(immersive: Boolean) {
+        if (immersive == isWebImmersive) {
+            if (immersive) showWebControls()
+            return
+        }
+        if (immersive) {
+            webImmersiveSidebarWasVisible = sidebarContainer.visibility == View.VISIBLE
+            webImmersiveTopBarWasVisible = workspaceTopBar.visibility == View.VISIBLE
+            webImmersiveBrowserBarWasVisible = browserBar.visibility == View.VISIBLE
+            webImmersiveBottomBarWasVisible = webBottomMediaBar.visibility == View.VISIBLE
+        }
         isWebImmersive = immersive
         if (immersive) {
             workspaceTopBar.visibility = View.GONE
@@ -1445,9 +1472,20 @@ class KokpitController(private val context: Context, private val rootView: View)
             webBottomMediaBar.visibility = View.GONE
             showWebControls()
         } else {
-            workspaceTopBar.visibility = if (webShowAddressBar) View.VISIBLE else View.GONE
-            topBarDivider.visibility = if (webShowAddressBar) View.VISIBLE else View.GONE
-            browserBar.visibility = if (webShowAddressBar) View.VISIBLE else View.GONE
+            workspaceTopBar.visibility = if (webImmersiveTopBarWasVisible) View.VISIBLE else View.GONE
+            topBarDivider.visibility = if (webImmersiveTopBarWasVisible) View.VISIBLE else View.GONE
+            browserBar.visibility = if (webImmersiveBrowserBarWasVisible) View.VISIBLE else View.GONE
+            webBottomMediaBar.visibility = if (webImmersiveBottomBarWasVisible) View.VISIBLE else View.GONE
+            setWorkspaceSidebarVisible(webImmersiveSidebarWasVisible)
+        }
+        setSystemBarsHidden(immersive)
+    }
+
+    private fun toggleWebFullscreen() {
+        when {
+            customWebView != null -> exitWebFullscreen()
+            isWebImmersive -> toggleWebImmersive(false)
+            else -> toggleWebImmersive(true)
         }
     }
 
@@ -1464,7 +1502,7 @@ class KokpitController(private val context: Context, private val rootView: View)
             topBarDivider.visibility = View.VISIBLE
         }
         if (webFullscreenSidebarWasVisible && !isWebImmersive) setWorkspaceSidebarVisible(true)
-        setSystemBarsHidden(true)
+        setSystemBarsHidden(isWebImmersive)
         callback?.onCustomViewHidden()
         if (panelWeb.visibility == View.VISIBLE) showWebControls()
     }
@@ -1498,11 +1536,13 @@ class KokpitController(private val context: Context, private val rootView: View)
             hint = "$label E-posta / Telefon / Kullanıcı Adı"
             setText(readSavedCred(prefs, appKey, "user"))
             inputType = InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+            styleInput(this, currentPack())
         }
         val etPass = EditText(context).apply {
             hint = "$label Şifre"
             setText(readSavedCred(prefs, appKey, "pass"))
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            styleInput(this, currentPack())
         }
         box.addView(etUser); box.addView(etPass)
 
@@ -1738,6 +1778,18 @@ class KokpitController(private val context: Context, private val rootView: View)
 
         btnGlobalHome.setOnClickListener { showHomeGrid() }
         btnGlobalBack.setOnClickListener { handleGlobalBack() }
+        for (homeButton in listOf(
+            btnSettingsHome,
+            btnMirrorHome,
+            btnGalleryHome,
+            btnGalleryHomeFullscreen,
+            btnFilmHome,
+            btnSeriesHome,
+            btnTvHome,
+            btnTvHomeFullscreen
+        )) {
+            homeButton.setOnClickListener { showHomeGrid() }
+        }
         btnToggleSidebar.setOnClickListener {
             setWorkspaceSidebarVisible(sidebarContainer.visibility != View.VISIBLE)
         }
@@ -1746,7 +1798,7 @@ class KokpitController(private val context: Context, private val rootView: View)
             syncVolumeUi()
         }
         btnToggleWebFull.setOnClickListener {
-            toggleWebImmersive(!isWebImmersive)
+            toggleWebFullscreen()
         }
         btnWebCredentials.setOnClickListener {
             if (activeWebAppKey.isNotEmpty()) showCredentialsDialog(activeWebAppKey)
@@ -2655,6 +2707,7 @@ class KokpitController(private val context: Context, private val rootView: View)
 
     private fun applyTheme() {
         val pack = currentPack()
+        applyThemeToViewTree(rootKokpitFrame, pack)
         styleWebControls()
         rootKokpitFrame.setBackgroundColor(pack.bgMain)
 
@@ -2679,6 +2732,22 @@ class KokpitController(private val context: Context, private val rootView: View)
 
         styleCardBtn(btnGlobalBack, pack)
         btnGlobalHome.background = ThemeEngine.accentButton3D(context, pack, 10f)
+        btnGlobalHome.setTextColor(0xFFFFFFFF.toInt())
+        for (homeButton in listOf(
+            btnSettingsHome,
+            btnMirrorHome,
+            btnGalleryHome,
+            btnGalleryHomeFullscreen,
+            btnFilmHome,
+            btnSeriesHome,
+            btnTvHome
+        )) {
+            styleCardBtn(homeButton, pack)
+        }
+        btnTvHomeFullscreen.background = ThemeEngine.accentButton3D(context, pack, 10f)
+        btnTvHomeFullscreen.setTextColor(0xFFFFFFFF.toInt())
+        btnExitFullscreen.background = ThemeEngine.accentButton3D(context, pack, 10f)
+        btnExitFullscreen.setTextColor(0xFFFFFFFF.toInt())
         styleCardBtn(btnToggleSidebar, pack)
         styleCardBtn(btnToggleWebVol, pack)
         styleCardBtn(btnToggleWebFull, pack)
@@ -2717,6 +2786,9 @@ class KokpitController(private val context: Context, private val rootView: View)
         for (hb in listOf(btnHudPrev, btnHudBackCh, btnHudFav, btnHudNext, btnHudMute, btnHudVolDown, btnHudVolUp)) {
             hb.background = ThemeEngine.card3D(context, pack, 8f); hb.setTextColor(pack.textPrimary)
         }
+        txtHudTitle.setTextColor(Color.WHITE)
+        txtHudMeta.setTextColor(0xFFCBD5E1.toInt())
+        txtZappingChannel.setTextColor(Color.WHITE)
         applyResizeModeUi(); updateQualityLabel(); updateCurrentFavButton()
 
         styleInput(editFilmSearch, pack); styleCardBtn(btnFilmSearchKb, pack)
@@ -2731,6 +2803,8 @@ class KokpitController(private val context: Context, private val rootView: View)
         for (fb in listOf(btnFilmMute, btnFilmVolDown, btnFilmVolUp)) {
             fb.background = ThemeEngine.card3D(context, pack, 8f); fb.setTextColor(pack.textPrimary)
         }
+        txtFilmPlayingTitle.setTextColor(Color.WHITE)
+        txtFilmVolPercent.setTextColor(Color.WHITE)
 
         // Renkli & Hareketli Radyo Teması
         radioListPanel.background = ThemeEngine.card3D(context, pack, 14f)
@@ -2741,11 +2815,17 @@ class KokpitController(private val context: Context, private val rootView: View)
         styleInput(editRadioSearch, pack); styleCardBtn(btnRadioSearchKb, pack); styleCardBtn(btnRadioCategory, pack)
         radioNowCard.background = makeGradientRect(0xFF0F766E.toInt(), 0xFF0F172A.toInt(), 18f, 0x4434D399.toInt(), 1)
         radioEmblemBox.background = makeGradientRect(0xFF0284C7.toInt(), 0xFF1E3A8A.toInt(), 18f, 0x8838BDF8.toInt(), 2)
+        txtRadioEmblem.setTextColor(Color.WHITE)
+        txtRadioNowName.setTextColor(Color.WHITE)
+        txtRadioNowGroup.setTextColor(0xFFCBD5E1.toInt())
         txtRadioStatus.background = ThemeEngine.roundedBox(context, 0xFF22C55E.toInt(), 0xFF4ADE80.toInt(), 16f)
         txtRadioStatus.setTextColor(0xFF052E16.toInt())
         btnRadioPrev.background = makeCircleDrawable(0x33FFFFFF, 0x66FFFFFF, 1)
         btnRadioNext.background = makeCircleDrawable(0x33FFFFFF, 0x66FFFFFF, 1)
         btnRadioPlayPause.background = makeCircleDrawable(0x44000000, 0xFFFFFFFF.toInt(), 2)
+        btnRadioPrev.setTextColor(Color.WHITE)
+        btnRadioNext.setTextColor(Color.WHITE)
+        btnRadioPlayPause.setTextColor(Color.WHITE)
         btnRadioMute.background = makeCircleDrawable(0x33FFFFFF)
         btnRadioVolDown.background = makeCircleDrawable(0x33FFFFFF)
         btnRadioVolUp.background = makeCircleDrawable(0x33FFFFFF)
@@ -2797,6 +2877,7 @@ class KokpitController(private val context: Context, private val rootView: View)
 
         val inputs = listOf(
             editM3uName, editM3uUrl, editXtreamName, editXtreamServer, editXtreamUser, editXtreamPass,
+            editLicenseEmail,
             editLicenseKey, editAdminTargetEmail, editAdminNote, editAdminSearch,
             editFilmM3uUrl, editGlobalAppName, editRemoteSyncUrl, editKokpitUrl, editGateEmail, editGatePassword
         )
@@ -2875,6 +2956,22 @@ class KokpitController(private val context: Context, private val rootView: View)
     private fun styleCardBtn(btn: Button, pack: ThemeEngine.ThemePack) {
         btn.background = ThemeEngine.card3D(context, pack, 10f)
         btn.setTextColor(pack.textPrimary)
+    }
+
+    private fun applyThemeToViewTree(view: View, pack: ThemeEngine.ThemePack) {
+        when (view) {
+            is EditText -> styleInput(view, pack)
+            is CompoundButton -> {
+                view.setTextColor(pack.textPrimary)
+                view.buttonTintList = ColorStateList.valueOf(pack.accent)
+            }
+            is TextView -> view.setTextColor(pack.textPrimary)
+        }
+        if (view is ViewGroup) {
+            for (index in 0 until view.childCount) {
+                applyThemeToViewTree(view.getChildAt(index), pack)
+            }
+        }
     }
 
     private fun styleInput(et: EditText, pack: ThemeEngine.ThemePack) {
@@ -4269,6 +4366,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         tvManosBottomBar.visibility = vis
         channelListPanel.visibility = if (full) View.GONE else if (isChannelListVisible) View.VISIBLE else View.GONE
         btnExitFullscreen.visibility = if (full) View.VISIBLE else View.GONE
+        btnTvHomeFullscreen.visibility = if (full) View.VISIBLE else View.GONE
         applyPreviewRounding(!full)
         val pad = if (full) 0 else dp(8)
         panelTv.setPadding(pad, pad, pad, pad)
@@ -4298,7 +4396,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     private fun hideFullscreenHud() {
         mainHandler.removeCallbacks(hideHudRunnable)
         tvFullscreenHud.visibility = View.GONE
-        btnExitFullscreen.visibility = View.GONE
+        btnExitFullscreen.visibility = if (isFullscreen) View.VISIBLE else View.GONE
     }
 
     private fun updateFullscreenHud() {
