@@ -32,10 +32,8 @@ class LicenseManager(private val context: Context) {
         private const val CLIENT_API_TOKEN = "791355"
 
         private const val TRIAL_DURATION_MS = 24L * 60L * 60L * 1000L // 24 Saat
-        private const val OFFLINE_GRACE_MS = 72L * 60L * 60L * 1000L // 72 Saat çevrimdışı tolerans
-        private const val MIGRATION_GRACE_MS = 24L * 60L * 60L * 1000L // Eski sürümden geçiş toleransı
-        private const val CLOUD_RECHECK_INTERVAL_MS = 5L * 60L * 1000L // 5 dk normal kontrol
-        private const val CLOUD_RETRY_INTERVAL_MS = 30_000L // 30 sn hızlı tekrar deneme
+        private const val CLOUD_RECHECK_INTERVAL_MS = 30_000L
+        private const val CLOUD_RETRY_INTERVAL_MS = 30_000L
 
         const val DEFAULT_REMOTE_CONFIG_URL =
             "https://raw.githubusercontent.com/oscar1907-fb/OscarMedya-Yayin/main/remote_config.json"
@@ -48,6 +46,9 @@ class LicenseManager(private val context: Context) {
 
         @Volatile
         private var lastAdminListCloudSyncMs = 0L
+
+        @Volatile
+        private var pendingActiveLicenseCheck: String? = null
 
         @Volatile
         private var transientLoggedInEmail: String? = null
@@ -134,7 +135,6 @@ class LicenseManager(private val context: Context) {
                 if (remember) putString("logged_in_email", clean) else remove("logged_in_email")
             }
             .apply()
-        ensureTrialStarted(clean)
         lastActiveKeyCloudCheckMs = 0L
         lastAdminListCloudSyncMs = 0L
         if (isAdmin(clean) && getAdminSecret().isNotEmpty()) {
@@ -338,6 +338,7 @@ class LicenseManager(private val context: Context) {
             .putLong("last_server_verified_at", verifiedAt)
             .remove("migration_grace_start")
             .apply()
+        globalPrefs().edit().putBoolean("device_license_ever_activated", true).apply()
     }
 
     // =========================================================
@@ -421,13 +422,21 @@ class LicenseManager(private val context: Context) {
         return result
     }
 
-    private fun verifyActiveLicenseWithCloudAsync(email: String, key: String, urgent: Boolean = false) {
+    private fun verifyActiveLicenseWithCloudAsync(
+        email: String,
+        key: String,
+        urgent: Boolean = false,
+        force: Boolean = false
+    ) {
         val apiUrl = getLicenseApiUrl()
         if (apiUrl.isEmpty()) return
+        val checkIdentity = "${email.lowercase(Locale.ROOT)}|${key.uppercase(Locale.ROOT)}"
+        if (pendingActiveLicenseCheck == checkIdentity) return
         val elapsedNow = SystemClock.elapsedRealtime()
         val minGap = if (urgent) CLOUD_RETRY_INTERVAL_MS else CLOUD_RECHECK_INTERVAL_MS
-        if (elapsedNow - lastActiveKeyCloudCheckMs < minGap) return
+        if (!force && elapsedNow - lastActiveKeyCloudCheckMs < minGap) return
         lastActiveKeyCloudCheckMs = elapsedNow
+        pendingActiveLicenseCheck = checkIdentity
 
         val devId = getDeviceId()
         Thread {
@@ -450,6 +459,7 @@ class LicenseManager(private val context: Context) {
                 if (blocked || status == "REVOKED" || status == "DELETED") {
                     addBlockedKey(key)
                     clearUserActiveLicense(email, key)
+                    globalPrefs().edit().putBoolean("device_license_ever_activated", true).apply()
                     return@Thread
                 }
 
@@ -463,7 +473,12 @@ class LicenseManager(private val context: Context) {
                 val plan = json.optString("plan", parsePlanCode(key) ?: "MO01")
                 val exp = json.optLong("exp", 0L)
                 saveVerifiedLicenseLocal(email, key, plan, exp, serverNow)
-            } catch (_: Exception) {}
+            } catch (_: Exception) {
+            } finally {
+                if (pendingActiveLicenseCheck == checkIdentity) {
+                    pendingActiveLicenseCheck = null
+                }
+            }
         }.start()
     }
 
@@ -645,97 +660,100 @@ class LicenseManager(private val context: Context) {
     // =========================================================
     // LİSANS & DENEME KONTROLÜ (SUNUCU DOĞRULAMALI + SAAT KORUMALI)
     // =========================================================
-    private fun ensureTrialStarted(email: String) {
-        if (isAdmin(email)) return
-        val prefs = userPrefs(email)
-        if (!prefs.contains("trial_start")) {
-            val now = trustedNowMs()
-            val sig = localBindingTag("$email|$now|${getDeviceId()}", "TRIAL_V2")
+    private fun ensureTrialStarted() {
+        val prefs = globalPrefs()
+        if (!prefs.contains("device_trial_start")) {
+            val deviceId = getDeviceId()
+            val legacyEmail = getLoggedInEmail()
+            val legacyPrefs = legacyEmail?.let(::userPrefs)
+            val legacyStart = legacyPrefs?.getLong("trial_start", 0L) ?: 0L
+            val legacySig = legacyPrefs?.getString("trial_sig_v2", null)
+            val expectedLegacySig = legacyEmail?.let {
+                localBindingTag("$it|$legacyStart|$deviceId", "TRIAL_V2")
+            }
+            val start = if (legacyStart > 0L && (legacySig == null || legacySig == expectedLegacySig)) {
+                legacyStart
+            } else {
+                trustedNowMs()
+            }
+            val sig = localBindingTag("$deviceId|$start", "DEVICE_TRIAL_V1")
             prefs.edit()
-                .putLong("trial_start", now)
-                .putString("trial_sig_v2", sig)
+                .putLong("device_trial_start", start)
+                .putString("device_trial_sig", sig)
                 .apply()
         }
     }
 
-    fun checkAccess(email: String?): AccessStatus {
+    fun checkAccess(email: String?, forceCloudRefresh: Boolean = false): AccessStatus {
         val devId = getDeviceId()
-        if (email.isNullOrBlank()) {
-            return AccessStatus(false, false, false, 0L, "Giriş Gerekli", devId, 0L, false)
-        }
-        val clean = email.trim().lowercase(Locale.ROOT)
-        if (isAdmin(clean)) {
+        val clean = email?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        if (clean.isNotEmpty() && isAdmin(clean) && getAdminSecret().isNotEmpty()) {
             return AccessStatus(true, true, true, 0L, "Yönetici (Sınırsız)", devId, 0L, true)
         }
 
         val now = trustedNowMs()
-        val prefs = userPrefs(clean)
-        val savedKey = prefs.getString("active_license_key", null)
-        val savedExp = prefs.getLong("active_license_exp", 0L)
-        val savedPlan = prefs.getString("active_license_plan", null) ?: parsePlanCode(savedKey ?: "")
-        val savedSigV2 = prefs.getString("active_license_sig_v2", null)
-        val lastVerified = prefs.getLong("last_server_verified_at", 0L)
+        if (clean.isNotEmpty()) {
+            val prefs = userPrefs(clean)
+            val savedKey = prefs.getString("active_license_key", null)
+            val savedExp = prefs.getLong("active_license_exp", 0L)
+            val savedPlan = prefs.getString("active_license_plan", null) ?: parsePlanCode(savedKey ?: "")
+            val savedSigV2 = prefs.getString("active_license_sig_v2", null)
+            val lastVerified = prefs.getLong("last_server_verified_at", 0L)
 
-        if (!savedKey.isNullOrEmpty() && savedPlan != null) {
-            if (isKeyBlocked(savedKey)) {
-                clearUserActiveLicense(clean)
-            } else if (lastVerified > 0L) {
+            if (!savedKey.isNullOrEmpty()) {
+                globalPrefs().edit().putBoolean("device_license_ever_activated", true).apply()
+                if (savedPlan == null || isKeyBlocked(savedKey)) {
+                    clearUserActiveLicense(clean)
+                    return AccessStatus(false, false, false, 0L, "Lisans artık etkin değil", devId, 0L, false)
+                }
+                if (savedExp > 0L && now >= savedExp) {
+                    clearUserActiveLicense(clean)
+                    return AccessStatus(false, false, false, 0L, "Lisans süresi doldu veya doğrulanamadı", devId, 0L, false)
+                }
                 val expectedSigV2 = localBindingTag("$clean|$savedKey|$savedPlan|$savedExp|$devId", "ACT_V2")
-                if (savedSigV2 != expectedSigV2) {
+                if (!savedSigV2.isNullOrEmpty() && savedSigV2 != expectedSigV2) {
                     clearUserActiveLicense(clean)
-                } else if (savedExp > 0L && now >= savedExp) {
-                    clearUserActiveLicense(clean)
-                } else if (now - lastVerified > OFFLINE_GRACE_MS) {
-                    verifyActiveLicenseWithCloudAsync(clean, savedKey, urgent = true)
-                    return AccessStatus(false, false, false, 0L, "Sunucu Doğrulaması Gerekli (İnternet Açın)", devId, 0L, false)
-                } else {
-                    verifyActiveLicenseWithCloudAsync(clean, savedKey, urgent = false)
-                    return if (savedExp == 0L) {
-                        AccessStatus(true, false, true, 0L, "Sınırsız Lisans", devId, 0L, true)
-                    } else {
-                        val rem = (savedExp - now).coerceAtLeast(0L)
-                        val label = if (savedPlan == "YR01") "Senelik Lisans" else "Aylık Lisans"
-                        AccessStatus(true, false, true, 0L, label, devId, rem, false)
-                    }
+                    return AccessStatus(false, false, false, 0L, "Lisans doğrulanamadı", devId, 0L, false)
                 }
-            } else {
-                // Eski sürümden yeni sürüme güncellenen mevcut lisans: hemen bulutta doğrula
-                val migStart = prefs.getLong("migration_grace_start", 0L).let {
-                    if (it <= 0L) {
-                        prefs.edit().putLong("migration_grace_start", now).apply()
-                        now
-                    } else it
+
+                val checkIdentity = "$clean|${savedKey.uppercase(Locale.ROOT)}"
+                if (savedSigV2.isNullOrEmpty() || forceCloudRefresh || lastVerified <= 0L ||
+                    now - lastVerified >= CLOUD_RECHECK_INTERVAL_MS ||
+                    pendingActiveLicenseCheck == checkIdentity
+                ) {
+                    verifyActiveLicenseWithCloudAsync(
+                        clean,
+                        savedKey,
+                        urgent = true,
+                        force = forceCloudRefresh
+                    )
+                    return AccessStatus(false, false, false, 0L, "Lisans sunucuda doğrulanıyor", devId, 0L, false)
                 }
-                verifyActiveLicenseWithCloudAsync(clean, savedKey, urgent = true)
-                if ((savedExp == 0L || now < savedExp) && (now - migStart <= MIGRATION_GRACE_MS)) {
-                    return if (savedExp == 0L) {
-                        AccessStatus(true, false, true, 0L, "Sınırsız Lisans", devId, 0L, true)
-                    } else {
-                        val rem = (savedExp - now).coerceAtLeast(0L)
-                        val label = if (savedPlan == "YR01") "Senelik Lisans" else "Aylık Lisans"
-                        AccessStatus(true, false, true, 0L, label, devId, rem, false)
-                    }
+
+                return if (savedExp == 0L) {
+                    AccessStatus(true, false, true, 0L, "Sınırsız Lisans", devId, 0L, true)
                 } else {
-                    clearUserActiveLicense(clean)
+                    val rem = (savedExp - now).coerceAtLeast(0L)
+                    val label = if (savedPlan == "YR01") "Senelik Lisans" else "Aylık Lisans"
+                    AccessStatus(true, false, true, 0L, label, devId, rem, false)
                 }
             }
         }
 
-        ensureTrialStarted(clean)
-        val trialStart = prefs.getLong("trial_start", 0L)
-        val trialSigV2 = prefs.getString("trial_sig_v2", null)
+        val global = globalPrefs()
+        if (global.getBoolean("device_license_ever_activated", false)) {
+            return AccessStatus(false, false, false, 0L, "Lisans / Deneme Süresi Doldu", devId, 0L, false)
+        }
+
+        ensureTrialStarted()
+        val trialStart = global.getLong("device_trial_start", 0L)
+        val trialSig = global.getString("device_trial_sig", null)
         if (trialStart <= 0L) {
             return AccessStatus(false, false, false, 0L, "Deneme Doğrulanamadı", devId, 0L, false)
         }
-        if (trialSigV2 != null) {
-            val expectedTrialSig = localBindingTag("$clean|$trialStart|$devId", "TRIAL_V2")
-            if (trialSigV2 != expectedTrialSig) {
-                return AccessStatus(false, false, false, 0L, "Deneme Doğrulanamadı", devId, 0L, false)
-            }
-        } else {
-            // Eski sürümden taşınan deneme kaydını yeni imzaya geçir
-            val migratedSig = localBindingTag("$clean|$trialStart|$devId", "TRIAL_V2")
-            prefs.edit().putString("trial_sig_v2", migratedSig).apply()
+        val expectedTrialSig = localBindingTag("$devId|$trialStart", "DEVICE_TRIAL_V1")
+        if (trialSig != expectedTrialSig) {
+            return AccessStatus(false, false, false, 0L, "Deneme doğrulanamadı", devId, 0L, false)
         }
 
         val elapsed = now - trialStart
