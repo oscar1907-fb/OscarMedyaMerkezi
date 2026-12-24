@@ -19,6 +19,8 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.media.AudioManager
+import android.media.AudioFocusRequest
+import android.media.AudioAttributes as PlatformAudioAttributes
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -39,6 +41,7 @@ import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.inputmethod.InputMethodManager
@@ -243,8 +246,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     private val btnSeriesCategory = rootView.findViewById(R.id.btnSeriesCategory) as Button
     private val txtSeriesStatus = rootView.findViewById(R.id.txtSeriesStatus) as TextView
     private val txtSelectedSeriesTitle = rootView.findViewById(R.id.txtSelectedSeriesTitle) as TextView
-    private val listSeriesShows = rootView.findViewById(R.id.listSeriesShows) as ListView
-    private val listSeriesDetails = rootView.findViewById(R.id.listSeriesDetails) as ListView
+    private val gridSeries = rootView.findViewById(R.id.gridSeries) as GridView
 
     // Renkli & Hareketli Radyo Bileşenleri
     private val radioListPanel = rootView.findViewById(R.id.radioListPanel) as LinearLayout
@@ -495,8 +497,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     private var channelAdapter: ArrayAdapter<ProStreamEngine.StreamItem>? = null
     private var filmAdapter: ArrayAdapter<ProStreamEngine.StreamItem>? = null
     private var radioAdapter: ArrayAdapter<ProStreamEngine.StreamItem>? = null
-    private var seriesShowsAdapter: ArrayAdapter<SeriesShow>? = null
-    private var seriesDetailsAdapter: ArrayAdapter<SeriesBrowserEntry>? = null
+    private var seriesAdapter: ArrayAdapter<SeriesBrowserEntry>? = null
 
     private val playlists = mutableListOf<PlaylistItem>()
     private val xtreamPlaylists = mutableListOf<PlaylistItem>()
@@ -509,7 +510,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     private val filteredFilms = mutableListOf<ProStreamEngine.StreamItem>()
     private val allSeriesShows = mutableListOf<SeriesShow>()
     private val visibleSeriesShows = mutableListOf<SeriesShow>()
-    private val seriesDetailItems = mutableListOf<SeriesBrowserEntry>()
+    private val seriesGridItems = mutableListOf<SeriesBrowserEntry>()
     private var seriesBrowseLevel = SeriesBrowseLevel.SHOWS
     private var selectedSeriesShow: SeriesShow? = null
     private var selectedSeriesSeason: Int? = null
@@ -610,6 +611,20 @@ class KokpitController(private val context: Context, private val rootView: View)
     private var isEditOrderMode = false
     private var selectedSwapIndex = -1
     private var activeWebAppKey = ""
+    private var pendingWebNavigationUrl: String? = null
+    private var lastWebMediaPlaying: Boolean? = null
+    private var webAudioFocusRequest: AudioFocusRequest? = null
+    private var webAudioFocusHeld = false
+    private val webAudioFocusListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
+        if (focusChange == AudioManager.AUDIOFOCUS_LOSS ||
+            focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
+        ) {
+            webAudioFocusHeld = false
+            executeWebMediaCommand("pause")
+            lastWebMediaPlaying = false
+            carMediaSession?.updatePlayback(false, webView.title ?: activeWebAppKey, "Web • Duraklatıldı")
+        }
+    }
     private var lastLicenseIndicatorsUpdateMs = -20_000L
 
     private var adminFilterStatus = "ALL"
@@ -626,6 +641,27 @@ class KokpitController(private val context: Context, private val rootView: View)
     }
     private val restoreQualityRunnable = Runnable {
         exoPlayer?.let { ProStreamEngine.applyQuality(it, selectedMaxQuality, forceLowestForFastStart = false) }
+    }
+    private val webMediaPollRunnable = object : Runnable {
+        override fun run() {
+            if (panelWeb.visibility != View.VISIBLE || activeWebAppKey.isEmpty() || isReleased) return
+            webView.evaluateJavascript(
+                "(function(){return Array.from(document.querySelectorAll('video,audio')).some(function(m){return !m.paused&&!m.ended&&m.readyState>2;});})()"
+            ) { result ->
+                val playing = result == "true"
+                if (lastWebMediaPlaying != playing) {
+                    lastWebMediaPlaying = playing
+                    if (playing && !requestWebAudioFocus()) {
+                        executeWebMediaCommand("pause")
+                        return@evaluateJavascript
+                    }
+                    if (!playing) abandonWebAudioFocus()
+                    val title = webView.title?.takeIf { it.isNotBlank() } ?: activeWebAppKey
+                    carMediaSession?.updatePlayback(playing, title, "Web • ${activeWebAppKey}")
+                }
+            }
+            mainHandler.postDelayed(this, 1200L)
+        }
     }
 
     private val tickerRunnable = object : Runnable {
@@ -755,6 +791,8 @@ class KokpitController(private val context: Context, private val rootView: View)
         secXtreamBox.addView(xtreamAccountsContainer)
 
         playerView.useController = false
+        gridFilms.setFriction(ViewConfiguration.getScrollFriction() * 0.8f)
+        gridSeries.setFriction(ViewConfiguration.getScrollFriction() * 0.8f)
         filmPlayerView.useController = true
         filmPlayerView.controllerShowTimeoutMs = 3200
         filmPlayerView.controllerAutoShow = true
@@ -862,8 +900,17 @@ class KokpitController(private val context: Context, private val rootView: View)
         when {
             panelTv.visibility == View.VISIBLE -> zapChannel(1)
             panelRadio.visibility == View.VISIBLE -> zapRadio(1)
+            panelWeb.visibility == View.VISIBLE -> executeWebMediaCommand("next")
             (panelFilms.visibility == View.VISIBLE || panelSeries.visibility == View.VISIBLE) &&
                 filmPlayerContainer.visibility == View.VISIBLE -> {
+                if (isSeriesPlayback) {
+                    val episodes = selectedSeriesShow?.episodes.orEmpty().sortedWith(
+                        compareBy<SeriesEpisode> { it.season }.thenBy { it.episode }
+                    )
+                    val nextIndex = episodes.indexOfFirst { it.item.url == currentFilmItem?.url } + 1
+                    episodes.getOrNull(nextIndex)?.let { playFilmItem(it.item, isSeries = true) }
+                    return
+                }
                 filmPlayer?.let { p ->
                     val target = (p.currentPosition + 15_000L).coerceAtMost(p.duration.coerceAtLeast(0L))
                     p.seekTo(target)
@@ -876,8 +923,17 @@ class KokpitController(private val context: Context, private val rootView: View)
         when {
             panelTv.visibility == View.VISIBLE -> zapChannel(-1)
             panelRadio.visibility == View.VISIBLE -> zapRadio(-1)
+            panelWeb.visibility == View.VISIBLE -> executeWebMediaCommand("previous")
             (panelFilms.visibility == View.VISIBLE || panelSeries.visibility == View.VISIBLE) &&
                 filmPlayerContainer.visibility == View.VISIBLE -> {
+                if (isSeriesPlayback) {
+                    val episodes = selectedSeriesShow?.episodes.orEmpty().sortedWith(
+                        compareBy<SeriesEpisode> { it.season }.thenBy { it.episode }
+                    )
+                    val previousIndex = episodes.indexOfFirst { it.item.url == currentFilmItem?.url } - 1
+                    episodes.getOrNull(previousIndex)?.let { playFilmItem(it.item, isSeries = true) }
+                    return
+                }
                 filmPlayer?.let { p -> p.seekTo((p.currentPosition - 15_000L).coerceAtLeast(0L)) }
             }
         }
@@ -895,6 +951,9 @@ class KokpitController(private val context: Context, private val rootView: View)
                 radioWaveView.setPlaying(true)
                 txtRadioStatus.text = "• CANLI YAYIN • ${(currentRadioItem?.group ?: "RADYOLAR").uppercase(Locale("tr"))}"
                 currentRadioItem?.let { carMediaSession?.updatePlayback(true, it.name, "Radyo • ${it.group}") }
+            }
+            panelWeb.visibility == View.VISIBLE -> {
+                if (requestWebAudioFocus()) executeWebMediaCommand("play")
             }
             (panelFilms.visibility == View.VISIBLE || panelSeries.visibility == View.VISIBLE) &&
                 filmPlayerContainer.visibility == View.VISIBLE -> {
@@ -919,6 +978,10 @@ class KokpitController(private val context: Context, private val rootView: View)
                 txtRadioStatus.text = "⏸ DURAKLATILDI"
                 currentRadioItem?.let { carMediaSession?.updatePlayback(false, it.name, "Radyo • Duraklatıldı") }
             }
+            panelWeb.visibility == View.VISIBLE -> {
+                executeWebMediaCommand("pause")
+                carMediaSession?.updatePlayback(false, webView.title ?: activeWebAppKey, "Web • Duraklatıldı")
+            }
             (panelFilms.visibility == View.VISIBLE || panelSeries.visibility == View.VISIBLE) &&
                 filmPlayerContainer.visibility == View.VISIBLE -> {
                 filmPlayer?.pause()
@@ -937,11 +1000,74 @@ class KokpitController(private val context: Context, private val rootView: View)
             panelRadio.visibility == View.VISIBLE -> {
                 if (radioPlayer?.isPlaying == true) handleHardwareMediaPause() else handleHardwareMediaPlay()
             }
+            panelWeb.visibility == View.VISIBLE -> {
+                if (lastWebMediaPlaying == true) handleHardwareMediaPause() else handleHardwareMediaPlay()
+            }
             (panelFilms.visibility == View.VISIBLE || panelSeries.visibility == View.VISIBLE) &&
                 filmPlayerContainer.visibility == View.VISIBLE -> {
                 if (filmPlayer?.isPlaying == true) handleHardwareMediaPause() else handleHardwareMediaPlay()
             }
         }
+    }
+
+    private fun requestWebAudioFocus(): Boolean {
+        if (webAudioFocusHeld) return true
+        val request = webAudioFocusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(
+                PlatformAudioAttributes.Builder()
+                    .setUsage(PlatformAudioAttributes.USAGE_MEDIA)
+                    .setContentType(PlatformAudioAttributes.CONTENT_TYPE_MOVIE)
+                    .build()
+            )
+            .setOnAudioFocusChangeListener(webAudioFocusListener, mainHandler)
+            .build()
+            .also { webAudioFocusRequest = it }
+        webAudioFocusHeld = audioManager.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        return webAudioFocusHeld
+    }
+
+    private fun abandonWebAudioFocus() {
+        webAudioFocusRequest?.let(audioManager::abandonAudioFocusRequest)
+        webAudioFocusRequest = null
+        webAudioFocusHeld = false
+    }
+
+    private fun executeWebMediaCommand(command: String) {
+        if (activeWebAppKey.isEmpty() || panelWeb.visibility != View.VISIBLE) return
+        val script = """
+            (function() {
+                var media = Array.from(document.querySelectorAll('video,audio'));
+                var active = media.find(function(item) { return !item.paused && !item.ended; }) || media[0];
+                if ('$command' === 'play') {
+                    if (active) { active.play().catch(function(){}); return true; }
+                    var play = Array.from(document.querySelectorAll('button,[role=button]')).find(function(item) {
+                        return /play|oynat/i.test((item.getAttribute('aria-label') || '') + ' ' + (item.getAttribute('title') || ''));
+                    });
+                    if (play) play.click();
+                    return !!play;
+                }
+                if ('$command' === 'pause') {
+                    if (active) { active.pause(); return true; }
+                    var pause = Array.from(document.querySelectorAll('button,[role=button]')).find(function(item) {
+                        return /pause|duraklat/i.test((item.getAttribute('aria-label') || '') + ' ' + (item.getAttribute('title') || ''));
+                    });
+                    if (pause) pause.click();
+                    return !!pause;
+                }
+                var isNext = '$command' === 'next';
+                var terms = isNext ? /next|sonraki|ileri|next episode/i : /previous|prev|önceki|geri/i;
+                var button = Array.from(document.querySelectorAll('button,[role=button]')).find(function(item) {
+                    return terms.test((item.getAttribute('aria-label') || '') + ' ' + (item.getAttribute('title') || '') + ' ' + (item.innerText || ''));
+                });
+                if (button) { button.click(); return true; }
+                if (active && active.duration > 0) {
+                    active.currentTime = Math.max(0, Math.min(active.duration, active.currentTime + (isNext ? 15 : -15)));
+                    return true;
+                }
+                return false;
+            })();
+        """.trimIndent()
+        webView.evaluateJavascript(script, null)
     }
 
     private fun refreshVersionUi() {
@@ -1091,6 +1217,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     }
 
     private fun setupWebView() {
+        webView.setBackgroundColor(Color.BLACK)
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
         webView.settings.databaseEnabled = true
@@ -1132,12 +1259,28 @@ class KokpitController(private val context: Context, private val rootView: View)
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 val u = url?.lowercase(Locale.ROOT) ?: ""
-                if (u.contains("google.")) CookieManager.getInstance().flush()
+                if (u == "about:blank") {
+                    val nextUrl = pendingWebNavigationUrl
+                    pendingWebNavigationUrl = null
+                    if (nextUrl != null) {
+                        webView.loadUrl(nextUrl)
+                    } else {
+                        webView.onPause()
+                    }
+                    return
+                }
+                if (pendingWebNavigationUrl != null || activeWebAppKey.isEmpty()) return
+                webView.visibility = View.VISIBLE
+                CookieManager.getInstance().flush()
                 if (u.contains("mackolik")) {
                     injectMackolikFix()
                 }
                 if (activeWebAppKey.isNotEmpty()) {
                     scheduleAutoFillCredentials(activeWebAppKey)
+                    lastWebMediaPlaying = null
+                    mainHandler.removeCallbacks(webMediaPollRunnable)
+                    mainHandler.post(webMediaPollRunnable)
+                    carMediaSession?.updatePlayback(false, webView.title ?: activeWebAppKey, "Web • Hazır")
                 }
             }
         }
@@ -1632,11 +1775,8 @@ class KokpitController(private val context: Context, private val rootView: View)
             }
             override fun afterTextChanged(s: Editable?) {}
         })
-        listSeriesShows.setOnItemClickListener { _, _, pos, _ ->
-            visibleSeriesShows.getOrNull(pos)?.let(::selectSeriesShow)
-        }
-        listSeriesDetails.setOnItemClickListener { _, _, pos, _ ->
-            seriesDetailItems.getOrNull(pos)?.let(::openSeriesEntry)
+        gridSeries.setOnItemClickListener { _, _, pos, _ ->
+            seriesGridItems.getOrNull(pos)?.let(::openSeriesEntry)
         }
 
         btnRadioSearchKb.setOnClickListener { carKeyboard.showForEditText(editRadioSearch) }
@@ -2106,9 +2246,10 @@ class KokpitController(private val context: Context, private val rootView: View)
     // =========================================================
     // EKRAN GEÇİŞLERİ
     // =========================================================
-    private fun stopAllBackgroundMedia(clearTvPlayback: Boolean = false) {
+    private fun stopAllBackgroundMedia(clearTvPlayback: Boolean = false, nextWebUrl: String? = null) {
         exitWebFullscreen(); toggleTvFullscreen(false); toggleWebImmersive(false); carKeyboard.hide()
         if (filmPlayerContainer.visibility == View.VISIBLE) closeFilmPlayer()
+        clearWebPageForTransition(nextWebUrl)
         mainHandler.removeCallbacks(restoreQualityRunnable)
         mainHandler.removeCallbacks(hideHudRunnable)
         if (clearTvPlayback) {
@@ -2133,8 +2274,6 @@ class KokpitController(private val context: Context, private val rootView: View)
         radioWaveView.setPlaying(false)
         galleryPlayer?.stop(); galleryPlayer?.clearMediaItems()
         carMediaSession?.setInactive()
-        webView.stopLoading(); webView.onPause()
-
         activeWebAppKey = ""
         btnWebCredentials.visibility = View.GONE
         btnToggleWebVol.visibility = View.GONE
@@ -2146,11 +2285,35 @@ class KokpitController(private val context: Context, private val rootView: View)
         panelWeb.visibility = View.GONE; panelSettings.visibility = View.GONE
     }
 
+    private fun clearWebPageForTransition(nextUrl: String? = null) {
+        mainHandler.removeCallbacks(webMediaPollRunnable)
+        if (activeWebAppKey.isNotEmpty()) {
+            webView.evaluateJavascript(
+                "(function(){document.querySelectorAll('video,audio').forEach(function(m){m.pause();m.muted=true;});})()",
+                null
+            )
+        }
+        webView.stopLoading()
+        webView.visibility = View.INVISIBLE
+        pendingWebNavigationUrl = nextUrl
+        lastWebMediaPlaying = null
+        abandonWebAudioFocus()
+        webView.loadUrl("about:blank")
+    }
+
     fun pauseMediaForSurfaceLoss() {
         resumeTvAfterSurfaceLoss = resumeTvAfterSurfaceLoss || exoPlayer?.playWhenReady == true
         resumeFilmAfterSurfaceLoss = resumeFilmAfterSurfaceLoss || filmPlayer?.playWhenReady == true
         resumeRadioAfterSurfaceLoss = resumeRadioAfterSurfaceLoss || radioPlayer?.playWhenReady == true
         resumeGalleryAfterSurfaceLoss = resumeGalleryAfterSurfaceLoss || galleryPlayer?.playWhenReady == true
+        if (panelWeb.visibility == View.VISIBLE && lastWebMediaPlaying == true) {
+            executeWebMediaCommand("pause")
+            lastWebMediaPlaying = false
+            abandonWebAudioFocus()
+            mainHandler.removeCallbacks(webMediaPollRunnable)
+            carMediaSession?.updatePlayback(false, webView.title ?: activeWebAppKey, "Web • Duraklatıldı")
+        }
+        if (panelWeb.visibility == View.VISIBLE) webView.onPause()
         exoPlayer?.pause()
         filmPlayer?.pause()
         radioPlayer?.pause()
@@ -2164,6 +2327,12 @@ class KokpitController(private val context: Context, private val rootView: View)
         if (!access.isAllowed) {
             showAuthGate()
             return
+        }
+        if (panelWeb.visibility == View.VISIBLE && activeWebAppKey.isNotEmpty()) {
+            webView.onResume()
+            webView.resumeTimers()
+            mainHandler.removeCallbacks(webMediaPollRunnable)
+            mainHandler.post(webMediaPollRunnable)
         }
         if (panelTv.visibility == View.VISIBLE && resumeTvAfterSurfaceLoss) {
             exoPlayer?.play()
@@ -2607,8 +2776,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         filterChannels(editChannelSearch.text.toString(), preserveScroll = true)
         filmAdapter?.notifyDataSetChanged()
         radioAdapter?.notifyDataSetChanged()
-        seriesShowsAdapter?.notifyDataSetChanged()
-        seriesDetailsAdapter?.notifyDataSetChanged()
+        seriesAdapter?.notifyDataSetChanged()
         renderSettingsPlaylists()
         renderXtreamAccounts()
         if (licenseManager.isAdmin(licenseManager.getLoggedInEmail())) renderAdminKeys()
@@ -3027,29 +3195,30 @@ class KokpitController(private val context: Context, private val rootView: View)
     }
 
     fun getFilmScrollAnchor(): PointF? {
-        if (
-            panelFilms.visibility != View.VISIBLE ||
-            filmBrowserLayout.visibility != View.VISIBLE ||
-            filmPlayerContainer.visibility == View.VISIBLE ||
-            !gridFilms.isShown ||
-            gridFilms.width <= 0 ||
-            gridFilms.height <= 0
-        ) {
-            return null
+        val activeGrid = when {
+            panelFilms.visibility == View.VISIBLE &&
+                filmBrowserLayout.visibility == View.VISIBLE &&
+                filmPlayerContainer.visibility != View.VISIBLE -> gridFilms
+            panelSeries.visibility == View.VISIBLE &&
+                seriesBrowserLayout.visibility == View.VISIBLE &&
+                filmPlayerContainer.visibility != View.VISIBLE -> gridSeries
+            else -> return null
         }
+        if (!activeGrid.isShown || activeGrid.width <= 0 || activeGrid.height <= 0) return null
         val rootLocation = IntArray(2)
         val gridLocation = IntArray(2)
         rootView.getLocationInWindow(rootLocation)
-        gridFilms.getLocationInWindow(gridLocation)
+        activeGrid.getLocationInWindow(gridLocation)
         return PointF(
-            gridLocation[0] - rootLocation[0] + gridFilms.width / 2f,
-            gridLocation[1] - rootLocation[1] + gridFilms.height / 2f
+            gridLocation[0] - rootLocation[0] + activeGrid.width / 2f,
+            gridLocation[1] - rootLocation[1] + activeGrid.height / 2f
         )
     }
 
     fun flingFilmGrid(velocityX: Float, velocityY: Float) {
         if (getFilmScrollAnchor() == null || kotlin.math.abs(velocityY) <= kotlin.math.abs(velocityX)) return
-        gridFilms.fling(velocityY.toInt())
+        val activeGrid = if (panelSeries.visibility == View.VISIBLE) gridSeries else gridFilms
+        activeGrid.fling(velocityY.toInt())
     }
 
     private fun showSeriesPanel() {
@@ -3372,103 +3541,92 @@ class KokpitController(private val context: Context, private val rootView: View)
                     show.group.lowercase(Locale("tr")).contains(normalized))
         })
 
-        if (seriesShowsAdapter == null) {
-            seriesShowsAdapter = object : ArrayAdapter<SeriesShow>(context, R.layout.item_series_row, visibleSeriesShows) {
-                override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                    val view = convertView ?: LayoutInflater.from(context).inflate(R.layout.item_series_row, parent, false)
-                    val pack = currentPack()
-                    val show = visibleSeriesShows[position]
-                    val selected = selectedSeriesShow?.title == show.title
-                    val root = view.findViewById(R.id.seriesRowRoot) as LinearLayout
-                    val poster = view.findViewById(R.id.imgSeriesRowPoster) as ImageView
-                    val title = view.findViewById(R.id.txtSeriesRowTitle) as TextView
-                    val subtitle = view.findViewById(R.id.txtSeriesRowSubtitle) as TextView
-                    bindSeriesPoster(poster, show.poster)
-                    root.background = ThemeEngine.roundedBox(
-                        context,
-                        if (selected) pack.accent else pack.cardBg,
-                        if (selected) pack.accent else pack.cardBorder,
-                        9f
-                    )
-                    title.setTextColor(if (selected) Color.WHITE else pack.textPrimary)
-                    subtitle.setTextColor(if (selected) 0xFFE2E8F0.toInt() else pack.textSecondary)
-                    title.text = show.title
-                    subtitle.text = "${show.episodes.map { it.season }.distinct().size} sezon • ${show.episodes.size} bölüm"
-                    return view
-                }
-            }
-            listSeriesShows.adapter = seriesShowsAdapter
-        } else {
-            seriesShowsAdapter?.notifyDataSetChanged()
-        }
-
-        seriesDetailItems.clear()
+        seriesGridItems.clear()
         val selectedShow = selectedSeriesShow
-        if (selectedShow != null) {
-            if (seriesBrowseLevel == SeriesBrowseLevel.EPISODES && selectedSeriesSeason != null) {
-                selectedShow.episodes
-                    .filter { it.season == selectedSeriesSeason }
-                    .filter { normalized.isEmpty() || it.label.lowercase(Locale("tr")).contains(normalized) }
-                    .sortedBy { it.episode }
-                    .forEach { seriesDetailItems.add(SeriesBrowserEntry.EpisodeItem(it)) }
-            } else {
-                selectedShow.episodes.groupBy { it.season }.toSortedMap().forEach { (season, episodes) ->
-                    seriesDetailItems.add(SeriesBrowserEntry.SeasonFolder(season, episodes))
-                }
+        when (seriesBrowseLevel) {
+            SeriesBrowseLevel.SHOWS -> visibleSeriesShows.forEach {
+                seriesGridItems.add(SeriesBrowserEntry.ShowFolder(it))
             }
+            SeriesBrowseLevel.SEASONS -> selectedShow?.episodes
+                ?.groupBy { it.season }
+                ?.toSortedMap()
+                ?.forEach { (season, episodes) ->
+                    val seasonLabel = "$season. sezon"
+                    if (normalized.isEmpty() || seasonLabel.contains(normalized)) {
+                        seriesGridItems.add(SeriesBrowserEntry.SeasonFolder(season, episodes))
+                    }
+                }
+            SeriesBrowseLevel.EPISODES -> selectedShow?.episodes
+                ?.filter { it.season == selectedSeriesSeason }
+                ?.filter { normalized.isEmpty() || it.label.lowercase(Locale("tr")).contains(normalized) }
+                ?.sortedBy { it.episode }
+                ?.forEach { seriesGridItems.add(SeriesBrowserEntry.EpisodeItem(it)) }
         }
 
-        if (seriesDetailsAdapter == null) {
-            seriesDetailsAdapter = object : ArrayAdapter<SeriesBrowserEntry>(context, R.layout.item_series_row, seriesDetailItems) {
+        if (seriesAdapter == null) {
+            seriesAdapter = object : ArrayAdapter<SeriesBrowserEntry>(
+                context,
+                R.layout.item_series_card,
+                seriesGridItems
+            ) {
                 override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                    val view = convertView ?: LayoutInflater.from(context).inflate(R.layout.item_series_row, parent, false)
+                    val view = convertView
+                        ?: LayoutInflater.from(context).inflate(R.layout.item_series_card, parent, false)
                     val pack = currentPack()
-                    val root = view.findViewById(R.id.seriesRowRoot) as LinearLayout
-                    val poster = view.findViewById(R.id.imgSeriesRowPoster) as ImageView
-                    val title = view.findViewById(R.id.txtSeriesRowTitle) as TextView
-                    val subtitle = view.findViewById(R.id.txtSeriesRowSubtitle) as TextView
-                    root.background = ThemeEngine.roundedBox(context, pack.cardBg, pack.cardBorder, 9f)
+                    val entry = seriesGridItems[position]
+                    val root = view.findViewById(R.id.seriesCardRoot) as LinearLayout
+                    val poster = view.findViewById(R.id.imgSeriesPoster) as ImageView
+                    val badge = view.findViewById(R.id.txtSeriesBadge) as TextView
+                    val title = view.findViewById(R.id.txtSeriesCardTitle) as TextView
+                    val subtitle = view.findViewById(R.id.txtSeriesCardSubtitle) as TextView
+                    root.background = ThemeEngine.roundedBox(context, pack.cardBg, pack.cardBorder, 10f)
                     title.setTextColor(pack.textPrimary)
                     subtitle.setTextColor(pack.textSecondary)
-                    when (val entry = seriesDetailItems[position]) {
+                    when (entry) {
+                        is SeriesBrowserEntry.ShowFolder -> {
+                            bindSeriesPoster(poster, entry.show.poster)
+                            badge.text = "DİZİ"
+                            title.text = entry.show.title
+                            val seasons = entry.show.episodes.map { it.season }.distinct().size
+                            subtitle.text = "$seasons sezon • ${entry.show.episodes.size} bölüm"
+                        }
                         is SeriesBrowserEntry.SeasonFolder -> {
                             bindSeriesPoster(
                                 poster,
                                 entry.episodes.firstOrNull { it.item.logo.isNotBlank() }?.item?.logo.orEmpty()
                             )
+                            badge.text = "SEZON"
                             title.text = "${entry.season}. Sezon"
-                            subtitle.text = "${entry.episodes.size} bölüm • Görüntülemek için seçin"
+                            subtitle.text = "${entry.episodes.size} bölüm"
                         }
                         is SeriesBrowserEntry.EpisodeItem -> {
                             bindSeriesPoster(poster, entry.episode.item.logo)
+                            badge.text = "BÖLÜM"
                             title.text = entry.episode.label
                             subtitle.text = "${entry.episode.season}. Sezon • ${entry.episode.episode}. Bölüm"
-                        }
-                        is SeriesBrowserEntry.ShowFolder -> {
-                            bindSeriesPoster(poster, entry.show.poster)
-                            title.text = entry.show.title
-                            subtitle.text = "${entry.show.episodes.size} bölüm"
                         }
                     }
                     return view
                 }
             }
-            listSeriesDetails.adapter = seriesDetailsAdapter
+            gridSeries.adapter = seriesAdapter
         } else {
-            seriesDetailsAdapter?.notifyDataSetChanged()
+            seriesAdapter?.notifyDataSetChanged()
         }
 
         btnSeriesBack.visibility = if (selectedShow == null) View.GONE else View.VISIBLE
         btnSeriesBack.text = if (seriesBrowseLevel == SeriesBrowseLevel.EPISODES) "← Sezonlar" else "← Diziler"
+        btnSeriesCategory.visibility = if (seriesBrowseLevel == SeriesBrowseLevel.SHOWS) View.VISIBLE else View.GONE
         btnSeriesCategory.text = if (selectedSeriesCategory == "ALL") {
-            "Tüm Türler ▾"
+            "📺 Tüm Türler ▾"
         } else {
             "${selectedSeriesCategory.take(32)} ▾"
         }
         txtSelectedSeriesTitle.text = when {
-            selectedShow == null -> "Dizi seçin"
+            selectedShow == null -> "Tüm Diziler"
+            seriesBrowseLevel == SeriesBrowseLevel.SEASONS -> selectedShow.title
             seriesBrowseLevel == SeriesBrowseLevel.EPISODES -> "${selectedShow.title} • ${selectedSeriesSeason}. Sezon"
-            else -> selectedShow.title
+            else -> "Tüm Diziler"
         }
     }
 
@@ -3490,7 +3648,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         selectedSeriesSeason = null
         seriesBrowseLevel = SeriesBrowseLevel.SEASONS
         renderSeriesGrid(editSeriesSearch.text.toString())
-        listSeriesDetails.setSelection(0)
+        gridSeries.setSelection(0)
     }
 
     private fun openSeriesEntry(entry: SeriesBrowserEntry) {
@@ -3502,7 +3660,7 @@ class KokpitController(private val context: Context, private val rootView: View)
                 selectedSeriesSeason = entry.season
                 seriesBrowseLevel = SeriesBrowseLevel.EPISODES
                 renderSeriesGrid("")
-                listSeriesDetails.setSelection(0)
+                gridSeries.setSelection(0)
             }
             is SeriesBrowserEntry.EpisodeItem -> playFilmItem(entry.episode.item, isSeries = true)
         }
@@ -5096,7 +5254,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     }
 
     private fun openWeb(url: String, showBar: Boolean, appKey: String) {
-        stopAllBackgroundMedia()
+        stopAllBackgroundMedia(nextWebUrl = url)
         activeWebAppKey = appKey
         webShowAddressBar = showBar
         isWebImmersive = false
@@ -5109,7 +5267,8 @@ class KokpitController(private val context: Context, private val rootView: View)
         webBottomMediaBar.visibility = View.GONE
         btnExitWebImmersive.visibility = View.GONE
         animateSmoothEntry(panelWeb)
-        webView.onResume(); webView.loadUrl(url)
+        webView.visibility = View.INVISIBLE
+        webView.onResume()
     }
 
     private fun refreshRemoteConfig() {
@@ -5372,12 +5531,15 @@ class KokpitController(private val context: Context, private val rootView: View)
     }
 
     fun release() {
+        if (isReleased) return
         isReleased = true
         galleryLoadGeneration++
         mainHandler.removeCallbacks(tickerRunnable)
         mainHandler.removeCallbacks(restoreQualityRunnable)
         mainHandler.removeCallbacks(hideHudRunnable)
         stopAllBackgroundMedia(clearTvPlayback = true)
+        CookieManager.getInstance().flush()
+        webView.destroy()
         carMediaSession?.release(); carMediaSession = null
         exoPlayer?.release(); exoPlayer = null
         filmPlayer?.release(); filmPlayer = null

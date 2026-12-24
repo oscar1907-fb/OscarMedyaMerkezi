@@ -3,6 +3,7 @@ package com.arac.medyamerkezi
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import com.google.android.apps.auto.sdk.CarActivity
@@ -41,6 +42,10 @@ class MainCarActivity : CarActivity() {
     override fun onPause() {
         controller?.pauseMediaForSurfaceLoss()
         super.onPause()
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        return controller?.dispatchHardwareKeyEvent(event) == true || super.dispatchKeyEvent(event)
     }
 
     @Suppress("DEPRECATION")
