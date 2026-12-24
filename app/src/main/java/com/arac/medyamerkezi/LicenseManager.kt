@@ -494,14 +494,12 @@ class LicenseManager(private val context: Context) {
                         "&deviceId=${Uri.encode(devId)}&t=${System.currentTimeMillis()}"
                 val body = httpGetFollowRedirects(queryUrl) ?: return@Thread
                 val json = JSONObject(body)
-                if (!json.optBoolean("ok", false)) return@Thread
-
                 val serverNow = json.optLong("serverNow", 0L)
                 recordServerTime(serverNow)
-
                 val blocked = json.optBoolean("blocked", false)
-                val valid = json.optBoolean("valid", false)
-                val status = json.optString("status", "").uppercase(Locale.ROOT)
+                val status = json.optString("status")
+                    .ifBlank { json.optString("reason") }
+                    .uppercase(Locale.ROOT)
 
                 if (blocked || status == "REVOKED" || status == "DELETED") {
                     addBlockedKey(key)
@@ -510,9 +508,14 @@ class LicenseManager(private val context: Context) {
                     return@Thread
                 }
 
-                if (!valid || status == "NOT_FOUND" || status == "EMAIL_MISMATCH" ||
+                if (status == "NOT_FOUND" || status == "EMAIL_MISMATCH" ||
                     status == "DEVICE_MISMATCH" || status == "EXPIRED"
                 ) {
+                    clearUserActiveLicense(email, key)
+                    return@Thread
+                }
+                if (!json.optBoolean("ok", false)) return@Thread
+                if (!json.optBoolean("valid", false)) {
                     clearUserActiveLicense(email, key)
                     return@Thread
                 }
