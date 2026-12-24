@@ -35,6 +35,7 @@ class LicenseManager(private val context: Context) {
         private const val CLOUD_RECHECK_INTERVAL_MS = 30_000L
         private const val CLOUD_RETRY_INTERVAL_MS = 30_000L
         private const val LICENSE_OFFLINE_GRACE_MS = 5L * 60L * 1000L
+        private const val LICENSE_REVALIDATION_WAIT_MS = 15L * 1000L
 
         const val DEFAULT_REMOTE_CONFIG_URL =
             "https://raw.githubusercontent.com/oscar1907-fb/OscarMedya-Yayin/main/remote_config.json"
@@ -50,6 +51,9 @@ class LicenseManager(private val context: Context) {
 
         @Volatile
         private var pendingActiveLicenseCheck: String? = null
+
+        @Volatile
+        private var activeLicenseCheckStartedElapsedMs = 0L
 
         @Volatile
         private var transientLoggedInEmail: String? = null
@@ -228,12 +232,14 @@ class LicenseManager(private val context: Context) {
         return listOf(ADMIN_EMAIL.lowercase(Locale.ROOT))
     }
 
-    fun isAdmin(email: String?): Boolean {
+    private fun isAdminEmail(email: String?): Boolean {
         val clean = email?.trim()?.lowercase(Locale.ROOT) ?: return false
         if (clean.isEmpty()) return false
-        return getAdminEmails().any { it.equals(clean, ignoreCase = true) } &&
-            getAdminSecret().isNotEmpty()
+        return getAdminEmails().any { it.equals(clean, ignoreCase = true) }
     }
+
+    fun isAdmin(email: String?): Boolean =
+        isAdminEmail(email) && getAdminSecret().isNotEmpty()
 
     private fun requireAdmin(): Boolean = isAdmin(getLoggedInEmail())
 
@@ -475,6 +481,7 @@ class LicenseManager(private val context: Context) {
         if (!force && elapsedNow - lastActiveKeyCloudCheckMs < minGap) return
         lastActiveKeyCloudCheckMs = elapsedNow
         pendingActiveLicenseCheck = checkIdentity
+        activeLicenseCheckStartedElapsedMs = elapsedNow
 
         val devId = getDeviceId()
         Thread {
@@ -515,6 +522,7 @@ class LicenseManager(private val context: Context) {
             } finally {
                 if (pendingActiveLicenseCheck == checkIdentity) {
                     pendingActiveLicenseCheck = null
+                    activeLicenseCheckStartedElapsedMs = 0L
                 }
             }
         }.start()
@@ -769,7 +777,14 @@ class LicenseManager(private val context: Context) {
                         force = forceCloudRefresh
                     )
                     val verificationAge = now - lastVerified
-                    if (lastVerified <= 0L || verificationAge !in 0..LICENSE_OFFLINE_GRACE_MS) {
+                    val withinOfflineGrace =
+                        lastVerified > 0L && verificationAge in 0..LICENSE_OFFLINE_GRACE_MS
+                    val checkStarted = activeLicenseCheckStartedElapsedMs
+                    val withinRevalidationWait =
+                        pendingActiveLicenseCheck == checkIdentity &&
+                            checkStarted > 0L &&
+                            SystemClock.elapsedRealtime() - checkStarted in 0..LICENSE_REVALIDATION_WAIT_MS
+                    if (!withinOfflineGrace && !withinRevalidationWait) {
                         return AccessStatus(false, false, false, 0L, "Lisans sunucuda doğrulanıyor", devId, 0L, false)
                     }
                 }
@@ -902,7 +917,7 @@ class LicenseManager(private val context: Context) {
         val trimmedInput = rawKey.trim()
 
         // Yönetici telefonunda ADMIN_SECRET doğrulama kısayolu (APK içinde şifre tutulmaz)
-        if (trimmedInput.startsWith("ADMIN:", ignoreCase = true) && isAdmin(cleanMail)) {
+        if (trimmedInput.startsWith("ADMIN:", ignoreCase = true) && isAdminEmail(cleanMail)) {
             val candidateSecret = trimmedInput.substringAfter(":").trim()
             if (candidateSecret.isEmpty()) {
                 return Pair(false, "ADMIN: sonrasına Apps Script yönetici şifrenizi yazın.")
