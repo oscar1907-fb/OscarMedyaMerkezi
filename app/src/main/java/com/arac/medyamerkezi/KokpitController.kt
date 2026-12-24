@@ -1252,7 +1252,6 @@ class KokpitController(private val context: Context, private val rootView: View)
                     lastWebMediaPlaying = null
                     mainHandler.removeCallbacks(webMediaPollRunnable)
                     mainHandler.post(webMediaPollRunnable)
-                    carMediaSession?.updatePlayback(false, webView.title ?: activeWebAppKey, "Web • Hazır")
                 }
             }
         }
