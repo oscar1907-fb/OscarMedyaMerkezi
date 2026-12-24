@@ -3,8 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val buildRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-val versionCodeForBuild = maxOf(buildRunNumber + 1, 38)
+val playStoreVersionCode = 38
 
 android {
     namespace = "com.arac.medyamerkezi"
@@ -14,8 +13,8 @@ android {
         applicationId = "com.oscar.medya"
         minSdk = 26
         targetSdk = 36
-        versionCode = versionCodeForBuild
-        versionName = "1.0.$versionCodeForBuild"
+        versionCode = playStoreVersionCode
+        versionName = "1.0.$playStoreVersionCode"
     }
 
     val keystorePath = System.getenv("KEYSTORE_FILE")
