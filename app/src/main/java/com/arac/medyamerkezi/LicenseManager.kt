@@ -239,7 +239,9 @@ class LicenseManager(private val context: Context) {
     }
 
     fun isAdmin(email: String?): Boolean =
-        isAdminEmail(email) && getAdminSecret().isNotEmpty()
+        context.packageName == "com.oscar.medya" &&
+            isAdminEmail(email) &&
+            getAdminSecret().isNotEmpty()
 
     private fun requireAdmin(): Boolean = isAdmin(getLoggedInEmail())
 
