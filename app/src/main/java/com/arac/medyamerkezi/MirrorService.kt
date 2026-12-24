@@ -70,7 +70,7 @@ class MirrorService : Service() {
         val notification = Notification.Builder(this, channelId)
             .setContentTitle("Oscar Ekran Yansıtma")
             .setContentText("Telefon ekranı araç kokpitine yansıtılıyor.")
-            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setSmallIcon(R.drawable.ic_notification_oscar)
             .build()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

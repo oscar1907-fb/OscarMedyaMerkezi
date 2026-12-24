@@ -272,7 +272,7 @@ class BackgroundSyncWorker(
         val pendingIntent = PendingIntent.getActivity(applicationContext, notifId, launchIntent, piFlags)
 
         val notification = NotificationCompat.Builder(applicationContext, channelId)
-            .setSmallIcon(R.drawable.ic_launcher_oscar)
+            .setSmallIcon(R.drawable.ic_notification_oscar)
             .setContentTitle(title)
             .setContentText(shortText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(expandedText))
