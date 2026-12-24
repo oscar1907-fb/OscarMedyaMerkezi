@@ -972,7 +972,12 @@ class LicenseManager(private val context: Context) {
             val reason = res.optString("reason", "")
             if (reason == "REVOKED" || reason == "DELETED") {
                 addBlockedKey(key)
+            }
+            if (reason == "REVOKED" || reason == "DELETED" ||
+                reason == "DEVICE_MISMATCH" || reason == "EXPIRED"
+            ) {
                 clearUserActiveLicense(cleanMail, key)
+                globalPrefs().edit().putBoolean("device_license_ever_activated", true).apply()
             }
             val serverMsg = res.optString("message", "").trim()
             return Pair(false, serverMsg.ifEmpty { "Lisans anahtarı doğrulanamadı ($reason)." })
