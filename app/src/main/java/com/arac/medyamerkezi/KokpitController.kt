@@ -47,7 +47,6 @@ import android.webkit.GeolocationPermissions
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
-import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.ArrayAdapter
@@ -389,6 +388,8 @@ class KokpitController(private val context: Context, private val rootView: View)
     private val txtLicDeviceId = rootView.findViewById(R.id.txtLicDeviceId) as TextView
     private val txtLicCountdown = rootView.findViewById(R.id.txtLicCountdown) as TextView
     private val editLicenseKey = rootView.findViewById(R.id.editLicenseKey) as EditText
+    private val editLicenseEmail = rootView.findViewById(R.id.editLicenseEmail) as EditText
+    private val checkLicenseRememberMe = rootView.findViewById(R.id.checkLicenseRememberMe) as CheckBox
     private val btnLicKb = rootView.findViewById(R.id.btnLicKb) as Button
     private val btnActivateLicense = rootView.findViewById(R.id.btnActivateLicense) as Button
     private val accountCard = rootView.findViewById(R.id.accountCard) as LinearLayout
@@ -448,6 +449,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     private val editFilmM3uUrl = rootView.findViewById(R.id.editFilmM3uUrl) as EditText
     private val btnSaveFilmM3u = rootView.findViewById(R.id.btnSaveFilmM3u) as Button
     private val btnGoogleSignIn = rootView.findViewById(R.id.btnGoogleSignIn) as Button
+    private val btnOpenLicenseGate = rootView.findViewById(R.id.btnOpenLicenseGate) as Button
     private val txtAppVisibilityLabel = rootView.findViewById(R.id.txtAppVisibilityLabel) as TextView
     private val appVisibilityContainer = rootView.findViewById(R.id.appVisibilityContainer) as LinearLayout
     private val adminKokpitConfigBox = rootView.findViewById(R.id.adminKokpitConfigBox) as LinearLayout
@@ -466,19 +468,13 @@ class KokpitController(private val context: Context, private val rootView: View)
     private val authCardBox = rootView.findViewById(R.id.authCardBox) as LinearLayout
     private val txtGateTitle = rootView.findViewById(R.id.txtGateTitle) as TextView
     private val txtGateSubtitle = rootView.findViewById(R.id.txtGateSubtitle) as TextView
-    private val btnGateReload = rootView.findViewById(R.id.btnGateReload) as Button
-    private val btnGateWebKb = rootView.findViewById(R.id.btnGateWebKb) as Button
     private val gateLoginSection = rootView.findViewById(R.id.gateLoginSection) as LinearLayout
-    private val gateAuthWebView = rootView.findViewById(R.id.gateAuthWebView) as WebView
     private val editGateEmail = rootView.findViewById(R.id.editGateEmail) as EditText
     private val editGatePassword = rootView.findViewById(R.id.editGatePassword) as EditText
     private val checkGateRememberMe = rootView.findViewById(R.id.checkGateRememberMe) as CheckBox
-    private val gateLockSection = rootView.findViewById(R.id.gateLockSection) as LinearLayout
-    private val txtGateDeviceId = rootView.findViewById(R.id.txtGateDeviceId) as TextView
-    private val editGateLicKey = rootView.findViewById(R.id.editGateLicKey) as EditText
-    private val btnGateLicKb = rootView.findViewById(R.id.btnGateLicKb) as Button
     private val btnGateActivate = rootView.findViewById(R.id.btnGateActivate) as Button
     private val btnGateSwitchEmail = rootView.findViewById(R.id.btnGateSwitchEmail) as Button
+    private var gateReturnToSettings = false
 
     // Klavye
     private val keyboardContainer = rootView.findViewById(R.id.keyboardContainer) as FrameLayout
@@ -614,7 +610,6 @@ class KokpitController(private val context: Context, private val rootView: View)
     private var isEditOrderMode = false
     private var selectedSwapIndex = -1
     private var activeWebAppKey = ""
-    private var authVerifiedLock = false
     private var lastLicenseIndicatorsUpdateMs = -20_000L
 
     private var adminFilterStatus = "ALL"
@@ -641,7 +636,7 @@ class KokpitController(private val context: Context, private val rootView: View)
             txtTvClock.text = timeStr
             txtRadioClock.text = timeStr
             val now = SystemClock.elapsedRealtime()
-            if (now - lastLicenseIndicatorsUpdateMs >= 20_000L) {
+            if (now - lastLicenseIndicatorsUpdateMs >= 1_000L) {
                 lastLicenseIndicatorsUpdateMs = now
                 updateLicenseIndicators()
             }
@@ -775,7 +770,6 @@ class KokpitController(private val context: Context, private val rootView: View)
 
         setupCarMediaSession()
         setupTvGestures()
-        setupGateAuthWebView()
         setupWebView()
         setupVolumeControls()
         setupListeners()
@@ -788,7 +782,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         refreshVersionUi()
         mainHandler.post(tickerRunnable)
         ensureNotificationPermissionAndSync()
-        checkAuthAndStart()
+        checkAuthAndStart(forceCloudRefresh = true)
 
         lastRemoteConfigRefreshMs = SystemClock.elapsedRealtime()
         refreshRemoteConfig()
@@ -991,119 +985,32 @@ class KokpitController(private val context: Context, private val rootView: View)
         val upper = appName.uppercase(Locale.getDefault())
         txtTvBrandTitle.text = if (isIptvActiveMode) "$upper  IPTV" else "$upper  TV"
         txtRadioBrandTitle.text = "$upper  RADYO"
-        if (panelAuthGate.visibility == View.VISIBLE && gateLoginSection.visibility == View.VISIBLE) {
-            txtGateTitle.text = "🚗 $appName — Google Doğrulama"
+        if (panelAuthGate.visibility == View.VISIBLE) {
+            txtGateTitle.text = "🚗 $appName — Lisans ve Deneme"
         }
-    }
-
-    // =========================================================
-    // GERÇEK GOOGLE ŞİFRE DOĞRULAMALI GİRİŞ
-    // =========================================================
-    private fun setupGateAuthWebView() {
-        gateAuthWebView.settings.javaScriptEnabled = true
-        gateAuthWebView.settings.domStorageEnabled = true
-        gateAuthWebView.settings.databaseEnabled = true
-        gateAuthWebView.settings.userAgentString = gateAuthWebView.settings.userAgentString
-            .replace("; wv", "")
-            .replace("Version/4.0 ", "")
-
-        val cm = CookieManager.getInstance()
-        cm.setAcceptCookie(true)
-        cm.setAcceptThirdPartyCookies(gateAuthWebView, true)
-
-        gateAuthWebView.webViewClient = object : WebViewClient() {
-            override fun onPageFinished(view: WebView?, url: String?) {
-                super.onPageFinished(view, url)
-                val u = url ?: return
-                if (u.startsWith("https://myaccount.google.com")) {
-                    extractVerifiedGoogleEmail(attempt = 1)
-                }
-            }
-        }
-        gateAuthWebView.webChromeClient = WebChromeClient()
-    }
-
-    private fun extractVerifiedGoogleEmail(attempt: Int) {
-        if (authVerifiedLock || panelAuthGate.visibility != View.VISIBLE) return
-        val js = """
-            (function() {
-                var emailEl = document.querySelector('[data-email]');
-                if (emailEl && emailEl.getAttribute('data-email')) return emailEl.getAttribute('data-email');
-                var text = document.body ? document.body.innerText : '';
-                var m = text.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
-                return m ? m[0] : '';
-            })();
-        """.trimIndent()
-        gateAuthWebView.evaluateJavascript(js) { raw ->
-            val cleaned = raw?.trim()?.removeSurrounding("\"")?.trim() ?: ""
-            if (cleaned.contains("@") && cleaned.contains(".") && !cleaned.contains("example")) {
-                val enteredEmail = editGateEmail.text.toString().trim()
-                if (!enteredEmail.equals(cleaned, ignoreCase = true)) {
-                    Toast.makeText(context, "Google'da doğrulanan adres, girdiğiniz e-posta adresiyle eşleşmiyor.", Toast.LENGTH_LONG).show()
-                    return@evaluateJavascript
-                }
-                authVerifiedLock = true
-                CookieManager.getInstance().flush()
-                val rememberLogin = checkGateRememberMe.isChecked
-                licenseManager.setLoggedInEmail(cleaned, rememberLogin)
-                getGlobalPrefs().edit().apply {
-                    if (rememberLogin) putString("last_webview_email", cleaned)
-                    else remove("last_webview_email")
-                }.apply()
-                carKeyboard.hide()
-                val accountPassword = editGatePassword.text.toString()
-                if (accountPassword.isNotBlank()) {
-                    val (activated, message) = licenseManager.activateLicense(accountPassword, cleaned)
-                    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-                    if (!activated) {
-                        authVerifiedLock = false
-                        return@evaluateJavascript
-                    }
-                    editGatePassword.text.clear()
-                } else {
-                    Toast.makeText(context, "✅ E-posta doğrulandı: $cleaned", Toast.LENGTH_LONG).show()
-                }
-                checkAuthAndStart()
-            } else if (attempt < 5) {
-                mainHandler.postDelayed({ extractVerifiedGoogleEmail(attempt + 1) }, 1000)
-            }
-        }
-    }
-
-    private fun wipeWebViewSessionCompletely() {
-        try {
-            webView.stopLoading(); webView.loadUrl("about:blank")
-            webView.clearCache(true); webView.clearHistory(); webView.clearFormData()
-            gateAuthWebView.stopLoading(); gateAuthWebView.loadUrl("about:blank")
-            gateAuthWebView.clearCache(true); gateAuthWebView.clearHistory(); gateAuthWebView.clearFormData()
-            WebStorage.getInstance().deleteAllData()
-            val cm = CookieManager.getInstance()
-            cm.removeAllCookies(null)
-            cm.flush()
-        } catch (_: Exception) {}
     }
 
     private fun performFullLogout() {
         stopAllBackgroundMedia(clearTvPlayback = true)
-        wipeWebViewSessionCompletely()
         licenseManager.logout()
-        getGlobalPrefs().edit().remove("last_webview_email").apply()
         allChannels.clear(); filteredChannels.clear(); currentPlayingChannel = null
         allFilms.clear(); filteredFilms.clear()
-        authVerifiedLock = false
-        showAuthGate(isLockMode = false)
-        Toast.makeText(context, "Tüm Google ve platform oturumlarından çıkış yapıldı.", Toast.LENGTH_SHORT).show()
+        checkAuthAndStart()
+        Toast.makeText(context, "Lisans hesabından çıkış yapıldı. Google Web oturumu korundu.", Toast.LENGTH_SHORT).show()
     }
 
-    private fun checkAuthAndStart() {
+    private fun checkAuthAndStart(forceCloudRefresh: Boolean = false) {
         val email = licenseManager.getLoggedInEmail()
-        if (email == null) {
-            showAuthGate(isLockMode = false)
+        val status = licenseManager.checkAccess(email, forceCloudRefresh)
+        if (!status.isAllowed) {
+            showAuthGate()
             return
         }
-        val status = licenseManager.checkAccess(email)
-        if (!status.isAllowed) {
-            showAuthGate(isLockMode = true)
+        if (gateReturnToSettings) {
+            gateReturnToSettings = false
+            panelAuthGate.visibility = View.GONE
+            panelWorkspace.visibility = View.VISIBLE
+            showSettingsPanel(4)
             return
         }
         panelAuthGate.visibility = View.GONE
@@ -1115,39 +1022,34 @@ class KokpitController(private val context: Context, private val rootView: View)
         showHomeGrid()
     }
 
-    private fun showAuthGate(isLockMode: Boolean) {
+    private fun showAuthGate() {
         stopAllBackgroundMedia(clearTvPlayback = true)
         panelHomeGrid.visibility = View.GONE
         panelWorkspace.visibility = View.GONE
         panelAuthGate.visibility = View.VISIBLE
-        if (isLockMode) {
-            val mail = licenseManager.getLoggedInEmail() ?: ""
-            txtGateTitle.text = "🔒 Lisans / Deneme Süresi Doldu"
-            txtGateSubtitle.text = "$mail hesabı için aktif lisans bulunamadı veya iptal edildi. Geçerli bir lisans anahtarı girin."
-            txtGateDeviceId.text = "Cihaz Kimliği: ${licenseManager.getDeviceId()}"
-            gateLoginSection.visibility = View.GONE
-            gateLockSection.visibility = View.VISIBLE
-            btnGateReload.visibility = View.GONE
-            btnGateWebKb.visibility = View.GONE
-        } else {
-            authVerifiedLock = false
-            txtGateTitle.text = "${licenseManager.getAppName()} — Google Doğrulama"
-            txtGateSubtitle.text = "E-posta Adresi (Gmail) Google tarafından doğrulanır. Oscar, Google hesap şifrenizi istemez."
-            gateLoginSection.visibility = View.VISIBLE
-            gateLockSection.visibility = View.GONE
-            checkGateRememberMe.isChecked = licenseManager.isRememberLoginEnabled()
-            btnGateReload.visibility = View.VISIBLE
-            btnGateWebKb.visibility = View.VISIBLE
-            gateAuthWebView.loadUrl("https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmyaccount.google.com%2Femail")
+        txtGateTitle.text = "🔐 ${licenseManager.getAppName()} — Lisans ve Deneme"
+        txtGateSubtitle.text = "Deneme süresi cihaz başına bir kez 24 saattir. Devam etmek için e-posta ve lisans anahtarınızı girin."
+        btnGateSwitchEmail.text = if (gateReturnToSettings) "Ayarlar'a dön" else "E-posta adresini değiştir"
+        gateLoginSection.visibility = View.VISIBLE
+        authCardBox.post {
+            val availableWidth = (panelAuthGate.width - dp(24)).coerceAtLeast(dp(1))
+            authCardBox.layoutParams = authCardBox.layoutParams.apply {
+                width = minOf(availableWidth, dp(560))
+            }
         }
+        checkGateRememberMe.isChecked = licenseManager.isRememberLoginEnabled()
+        val savedEmail = licenseManager.getLoggedInEmail().orEmpty()
+        if (editGateEmail.text.isNullOrBlank()) editGateEmail.setText(savedEmail)
     }
 
     private fun updateLicenseIndicators() {
-        val mail = licenseManager.getLoggedInEmail() ?: return
-        val status = licenseManager.checkAccess(mail)
+        val status = licenseManager.checkAccess(licenseManager.getLoggedInEmail())
         if (!status.isAllowed && panelAuthGate.visibility != View.VISIBLE) {
-            showAuthGate(isLockMode = true)
+            showAuthGate()
             return
+        }
+        if (status.isAllowed && panelAuthGate.visibility == View.VISIBLE && !gateReturnToSettings) {
+            checkAuthAndStart()
         }
         txtHomeLicenseBadge.text = when {
             status.isAdmin -> "🛡 Yönetici"
@@ -1165,7 +1067,14 @@ class KokpitController(private val context: Context, private val rootView: View)
                 else -> licenseManager.formatCountdown(status.remainingTrialMs)
             }
         }
-    }// =========================================================
+        txtAccountEmail.text = licenseManager.getLoggedInEmail()
+            ?.let { "👤 $it" }
+            ?: "👤 Lisans hesabı bağlı değil"
+        if (editLicenseEmail.text.isNullOrBlank()) {
+            licenseManager.getLoggedInEmail()?.let { editLicenseEmail.setText(it) }
+        }
+    }
+    // =========================================================
     // WEBVIEW, GPS KADRAN İZNİ, MAÇKOLİK DÜZELTMESİ & TAM EKRAN
     // =========================================================
     private fun ensureLocationPermissionForKokpit() {
@@ -1223,6 +1132,7 @@ class KokpitController(private val context: Context, private val rootView: View)
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 val u = url?.lowercase(Locale.ROOT) ?: ""
+                if (u.contains("google.")) CookieManager.getInstance().flush()
                 if (u.contains("mackolik")) {
                     injectMackolikFix()
                 }
@@ -1526,19 +1436,35 @@ class KokpitController(private val context: Context, private val rootView: View)
         checkGateRememberMe.setOnCheckedChangeListener { _, checked ->
             licenseManager.setRememberLoginEnabled(checked)
         }
-        btnGateReload.setOnClickListener { gateAuthWebView.reload() }
-        btnGateWebKb.setOnClickListener {
-            if (carKeyboard.visibility == View.VISIBLE) carKeyboard.hide()
-            else carKeyboard.showForWebView(gateAuthWebView)
+        checkLicenseRememberMe.setOnCheckedChangeListener { _, checked ->
+            licenseManager.setRememberLoginEnabled(checked)
         }
-        btnGateLicKb.setOnClickListener { carKeyboard.showForEditText(editGateLicKey) }
         btnGateActivate.setOnClickListener {
-            val mail = licenseManager.getLoggedInEmail() ?: return@setOnClickListener
-            val (ok, msg) = licenseManager.activateLicense(editGateLicKey.text.toString(), mail)
+            val mail = editGateEmail.text.toString().trim()
+            if (!mail.contains("@")) {
+                Toast.makeText(context, "E-posta adresinizi girin.", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            licenseManager.setLoggedInEmail(mail, checkGateRememberMe.isChecked)
+            val (ok, msg) = licenseManager.activateLicense(editGatePassword.text.toString(), mail)
             Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-            if (ok) { editGateLicKey.text.clear(); checkAuthAndStart() }
+            if (ok) {
+                editGatePassword.text.clear()
+                gateReturnToSettings = false
+                checkAuthAndStart()
+            }
         }
-        btnGateSwitchEmail.setOnClickListener { performFullLogout() }
+        btnGateSwitchEmail.setOnClickListener {
+            if (gateReturnToSettings && licenseManager.checkAccess(licenseManager.getLoggedInEmail()).isAllowed) {
+                gateReturnToSettings = false
+                panelAuthGate.visibility = View.GONE
+                panelWorkspace.visibility = View.VISIBLE
+                showSettingsPanel(4)
+            } else {
+                editGateEmail.text.clear()
+                editGatePassword.text.clear()
+            }
+        }
 
         btnNotificationsHome.setOnClickListener {
             AnnouncementManager.checkAnnouncement(
@@ -1782,6 +1708,10 @@ class KokpitController(private val context: Context, private val rootView: View)
         tabLicense.setOnClickListener { showSettingsTab(4) }
         tabGeneral.setOnClickListener { showSettingsTab(5) }
         tabHomeScreen.setOnClickListener { showSettingsTab(6) }
+        btnOpenLicenseGate.setOnClickListener {
+            gateReturnToSettings = true
+            showAuthGate()
+        }
         btnGridAuto.setOnClickListener { setHomeGridSizeMode("auto") }
         btnGridCompact.setOnClickListener { setHomeGridSizeMode("compact") }
         btnGridComfortable.setOnClickListener { setHomeGridSizeMode("comfortable") }
@@ -1861,10 +1791,22 @@ class KokpitController(private val context: Context, private val rootView: View)
 
         btnLicKb.setOnClickListener { carKeyboard.showForEditText(editLicenseKey) }
         btnActivateLicense.setOnClickListener {
-            val mail = licenseManager.getLoggedInEmail() ?: return@setOnClickListener
+            val mail = editLicenseEmail.text.toString().trim()
+                .ifEmpty { licenseManager.getLoggedInEmail().orEmpty() }
+            if (!mail.contains("@")) {
+                Toast.makeText(context, "E-posta adresinizi girin.", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            licenseManager.setLoggedInEmail(mail, checkLicenseRememberMe.isChecked)
             val (ok, msg) = licenseManager.activateLicense(editLicenseKey.text.toString(), mail)
             Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-            if (ok) { editLicenseKey.text.clear(); updateLicenseIndicators(); renderAdminKeys() }
+            if (ok) {
+                editLicenseEmail.setText(mail)
+                editLicenseKey.text.clear()
+                checkAuthAndStart()
+                updateLicenseIndicators()
+                renderAdminKeys()
+            }
         }
         btnLogoutAccount.setOnClickListener { performFullLogout() }
         btnPlanUnl.setOnClickListener { selectedAdminPlan = "UNL1"; styleAdminPlanButtons() }
@@ -1920,9 +1862,10 @@ class KokpitController(private val context: Context, private val rootView: View)
             Toast.makeText(context, "Sinema M3U listesi kaydedildi!", Toast.LENGTH_SHORT).show()
         }
         btnGoogleSignIn.setOnClickListener {
-            val mail = licenseManager.getLoggedInEmail() ?: ""
+            CookieManager.getInstance().setAcceptCookie(true)
             openAppById("chrome")
-            webView.loadUrl("https://accounts.google.com/ServiceLogin?Email=${Uri.encode(mail)}")
+            webView.loadUrl("https://accounts.google.com/ServiceLogin")
+            CookieManager.getInstance().flush()
         }
         btnSaveGlobalAppName.setOnClickListener {
             if (!licenseManager.isAdmin(licenseManager.getLoggedInEmail())) return@setOnClickListener
@@ -1979,8 +1922,8 @@ class KokpitController(private val context: Context, private val rootView: View)
                 editChannelSearch, editFilmSearch, editSeriesSearch, editRadioSearch, editFilmM3uUrl,
                 editWebUrl, editM3uName, editM3uUrl,
                 editXtreamName, editXtreamServer, editXtreamUser, editXtreamPass,
-                editLicenseKey, editAdminTargetEmail, editAdminNote, editAdminSearch,
-                editGlobalAppName, editRemoteSyncUrl, editKokpitUrl, editGateLicKey, editGateEmail, editGatePassword
+                editLicenseEmail, editLicenseKey, editAdminTargetEmail, editAdminNote, editAdminSearch,
+                editGlobalAppName, editRemoteSyncUrl, editKokpitUrl, editGateEmail, editGatePassword
             )
             for (et in autoKbFields) {
                 et.showSoftInputOnFocus = false
@@ -2217,6 +2160,11 @@ class KokpitController(private val context: Context, private val rootView: View)
     }
 
     fun resumeMediaAfterSurfaceRestored() {
+        val access = licenseManager.checkAccess(licenseManager.getLoggedInEmail())
+        if (!access.isAllowed) {
+            showAuthGate()
+            return
+        }
         if (panelTv.visibility == View.VISIBLE && resumeTvAfterSurfaceLoss) {
             exoPlayer?.play()
             currentPlayingChannel?.let {
@@ -2591,7 +2539,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         val inputs = listOf(
             editM3uName, editM3uUrl, editXtreamName, editXtreamServer, editXtreamUser, editXtreamPass,
             editLicenseKey, editAdminTargetEmail, editAdminNote, editAdminSearch,
-            editFilmM3uUrl, editGlobalAppName, editRemoteSyncUrl, editKokpitUrl, editGateLicKey, editGateEmail, editGatePassword
+            editFilmM3uUrl, editGlobalAppName, editRemoteSyncUrl, editKokpitUrl, editGateEmail, editGatePassword
         )
         for (inp in inputs) styleInput(inp, pack)
 
@@ -2610,6 +2558,7 @@ class KokpitController(private val context: Context, private val rootView: View)
 
         btnSaveFilmM3u.background = ThemeEngine.accentButton3D(context, pack, 10f)
         btnGoogleSignIn.background = ThemeEngine.accentButton3D(context, pack, 10f)
+        styleCardBtn(btnOpenLicenseGate, pack)
         btnSaveGlobalAppName.background = ThemeEngine.accentButton3D(context, pack, 10f)
         styleCardBtn(btnSaveRemoteSyncUrl, pack)
         btnSaveKokpit.background = ThemeEngine.accentButton3D(context, pack, 10f)
@@ -2645,8 +2594,6 @@ class KokpitController(private val context: Context, private val rootView: View)
         authCardBox.background = ThemeEngine.card3D(context, pack, 16f, true)
         txtGateTitle.setTextColor(pack.textPrimary)
         txtGateSubtitle.setTextColor(pack.textSecondary)
-        txtGateDeviceId.setTextColor(pack.accent)
-        styleCardBtn(btnGateReload, pack); styleCardBtn(btnGateWebKb, pack); styleCardBtn(btnGateLicKb, pack)
         btnGateActivate.background = ThemeEngine.accentButton3D(context, pack, 12f)
         styleCardBtn(btnGateSwitchEmail, pack)
 
@@ -5191,6 +5138,8 @@ class KokpitController(private val context: Context, private val rootView: View)
         editKokpitUrl.setText(licenseManager.getKokpitUrl())
         val mail = licenseManager.getLoggedInEmail() ?: ""
         txtAccountEmail.text = "👤 $mail"
+        if (editLicenseEmail.text.isNullOrBlank()) editLicenseEmail.setText(mail)
+        checkLicenseRememberMe.isChecked = licenseManager.isRememberLoginEnabled()
         val isAdmin = licenseManager.isAdmin(mail)
         adminPanelBox.visibility = if (isAdmin) View.VISIBLE else View.GONE
         adminKokpitConfigBox.visibility = if (isAdmin) View.VISIBLE else View.GONE
