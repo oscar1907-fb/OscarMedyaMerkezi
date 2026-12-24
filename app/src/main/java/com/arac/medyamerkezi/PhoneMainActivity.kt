@@ -9,6 +9,7 @@ import android.content.res.Configuration
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -52,6 +53,10 @@ class PhoneMainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         controller?.resumeMediaAfterSurfaceRestored()
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        return controller?.dispatchHardwareKeyEvent(event) == true || super.dispatchKeyEvent(event)
     }
 
     private fun hideSystemBars() {

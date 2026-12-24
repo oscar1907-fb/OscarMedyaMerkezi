@@ -4,6 +4,7 @@ plugins {
 }
 
 val buildRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+val versionCodeForBuild = buildRunNumber + 1
 
 android {
     namespace = "com.arac.medyamerkezi"
@@ -13,8 +14,8 @@ android {
         applicationId = "com.oscar.medya"
         minSdk = 26
         targetSdk = 36
-        versionCode = buildRunNumber
-        versionName = "1.0.$buildRunNumber"
+        versionCode = versionCodeForBuild
+        versionName = "1.0.$versionCodeForBuild"
     }
 
     val keystorePath = System.getenv("KEYSTORE_FILE")
