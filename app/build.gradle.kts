@@ -4,7 +4,7 @@ plugins {
 }
 
 val buildRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-val versionCodeForBuild = buildRunNumber + 1
+val versionCodeForBuild = maxOf(buildRunNumber + 1, 38)
 
 android {
     namespace = "com.arac.medyamerkezi"

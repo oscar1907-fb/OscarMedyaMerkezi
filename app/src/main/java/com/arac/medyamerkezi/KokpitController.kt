@@ -19,8 +19,6 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.media.AudioManager
-import android.media.AudioFocusRequest
-import android.media.AudioAttributes as PlatformAudioAttributes
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -47,6 +45,7 @@ import android.view.ViewOutlineProvider
 import android.view.inputmethod.InputMethodManager
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
+import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -310,7 +309,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     private val btnWebKb = rootView.findViewById(R.id.btnWebKb) as Button
     private val btnWebGo = rootView.findViewById(R.id.btnWebGo) as Button
     private val webView = rootView.findViewById(R.id.webView) as WebView
-    private val btnExitWebImmersive = rootView.findViewById(R.id.btnExitWebImmersive) as Button
+    private val webContentContainer = rootView.findViewById(R.id.webContentContainer) as FrameLayout
     private val webBottomMediaBar = rootView.findViewById(R.id.webBottomMediaBar) as LinearLayout
     private val btnWebMute = rootView.findViewById(R.id.btnWebMute) as Button
     private val btnWebVolDown = rootView.findViewById(R.id.btnWebVolDown) as Button
@@ -492,6 +491,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     private var galleryPlayer: ExoPlayer? = null
     private var customWebView: View? = null
     private var customWebCallback: WebChromeClient.CustomViewCallback? = null
+    private var webControlsBar: LinearLayout? = null
     private var webFullscreenSidebarWasVisible = false
     private var webFullscreenTopBarWasVisible = false
     private var channelAdapter: ArrayAdapter<ProStreamEngine.StreamItem>? = null
@@ -612,18 +612,6 @@ class KokpitController(private val context: Context, private val rootView: View)
     private var selectedSwapIndex = -1
     private var activeWebAppKey = ""
     private var lastWebMediaPlaying: Boolean? = null
-    private var webAudioFocusRequest: AudioFocusRequest? = null
-    private var webAudioFocusHeld = false
-    private val webAudioFocusListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
-        if (focusChange == AudioManager.AUDIOFOCUS_LOSS ||
-            focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
-        ) {
-            webAudioFocusHeld = false
-            executeWebMediaCommand("pause")
-            lastWebMediaPlaying = false
-            carMediaSession?.updatePlayback(false, webView.title ?: activeWebAppKey, "Web • Duraklatıldı")
-        }
-    }
     private var lastLicenseIndicatorsUpdateMs = -20_000L
 
     private var adminFilterStatus = "ALL"
@@ -638,6 +626,13 @@ class KokpitController(private val context: Context, private val rootView: View)
         tvFullscreenHud.visibility = View.GONE
         btnExitFullscreen.visibility = View.GONE
     }
+    private val hideWebControlsRunnable = Runnable {
+        webControlsBar?.animate()
+            ?.alpha(0f)
+            ?.setDuration(180L)
+            ?.withEndAction { webControlsBar?.visibility = View.GONE }
+            ?.start()
+    }
     private val restoreQualityRunnable = Runnable {
         exoPlayer?.let { ProStreamEngine.applyQuality(it, selectedMaxQuality, forceLowestForFastStart = false) }
     }
@@ -650,11 +645,6 @@ class KokpitController(private val context: Context, private val rootView: View)
                 val playing = result == "true"
                 if (lastWebMediaPlaying != playing) {
                     lastWebMediaPlaying = playing
-                    if (playing && !requestWebAudioFocus()) {
-                        executeWebMediaCommand("pause")
-                        return@evaluateJavascript
-                    }
-                    if (!playing) abandonWebAudioFocus()
                     val title = webView.title?.takeIf { it.isNotBlank() } ?: activeWebAppKey
                     carMediaSession?.updatePlayback(playing, title, "Web • ${activeWebAppKey}")
                 }
@@ -808,6 +798,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         setupCarMediaSession()
         setupTvGestures()
         setupWebView()
+        licenseManager.syncServerTimeAsync()
         setupVolumeControls()
         setupListeners()
         setupMirrorSurface()
@@ -952,7 +943,7 @@ class KokpitController(private val context: Context, private val rootView: View)
                 currentRadioItem?.let { carMediaSession?.updatePlayback(true, it.name, "Radyo • ${it.group}") }
             }
             panelWeb.visibility == View.VISIBLE -> {
-                if (requestWebAudioFocus()) executeWebMediaCommand("play")
+                executeWebMediaCommand("play")
             }
             (panelFilms.visibility == View.VISIBLE || panelSeries.visibility == View.VISIBLE) &&
                 filmPlayerContainer.visibility == View.VISIBLE -> {
@@ -1007,28 +998,6 @@ class KokpitController(private val context: Context, private val rootView: View)
                 if (filmPlayer?.isPlaying == true) handleHardwareMediaPause() else handleHardwareMediaPlay()
             }
         }
-    }
-
-    private fun requestWebAudioFocus(): Boolean {
-        if (webAudioFocusHeld) return true
-        val request = webAudioFocusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-            .setAudioAttributes(
-                PlatformAudioAttributes.Builder()
-                    .setUsage(PlatformAudioAttributes.USAGE_MEDIA)
-                    .setContentType(PlatformAudioAttributes.CONTENT_TYPE_MOVIE)
-                    .build()
-            )
-            .setOnAudioFocusChangeListener(webAudioFocusListener, mainHandler)
-            .build()
-            .also { webAudioFocusRequest = it }
-        webAudioFocusHeld = audioManager.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-        return webAudioFocusHeld
-    }
-
-    private fun abandonWebAudioFocus() {
-        webAudioFocusRequest?.let(audioManager::abandonAudioFocusRequest)
-        webAudioFocusRequest = null
-        webAudioFocusHeld = false
     }
 
     private fun executeWebMediaCommand(command: String) {
@@ -1148,7 +1117,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     }
 
     private fun isAccessAllowedDuringRevalidation(status: LicenseManager.AccessStatus): Boolean =
-        status.isAllowed || status.planLabel == "Lisans sunucuda doğrulanıyor"
+        status.isAllowed
 
     private fun showAuthGate() {
         stopAllBackgroundMedia(clearTvPlayback = true)
@@ -1223,6 +1192,10 @@ class KokpitController(private val context: Context, private val rootView: View)
 
     private fun setupWebView() {
         webView.setBackgroundColor(Color.BLACK)
+        webView.setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) showWebControls()
+            false
+        }
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
         webView.settings.databaseEnabled = true
@@ -1236,9 +1209,11 @@ class KokpitController(private val context: Context, private val rootView: View)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             webView.settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
         }
-        webView.settings.userAgentString = webView.settings.userAgentString
+        mobileStreamingUserAgent = webView.settings.userAgentString
             .replace("; wv", "")
             .replace("Version/4.0 ", "")
+        webView.settings.userAgentString = mobileStreamingUserAgent
+        createWebControlsBar()
 
         val cm = CookieManager.getInstance()
         cm.setAcceptCookie(true)
@@ -1292,6 +1267,15 @@ class KokpitController(private val context: Context, private val rootView: View)
                 callback?.invoke(origin, true, false)
             }
 
+            override fun onPermissionRequest(request: PermissionRequest?) {
+                val drmPermission = PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID
+                if (request != null && request.resources.contains(drmPermission)) {
+                    request.grant(arrayOf(drmPermission))
+                } else {
+                    request?.deny()
+                }
+            }
+
             override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
                 if (view == null) return
                 if (customWebView != null) { callback?.onCustomViewHidden(); return }
@@ -1304,26 +1288,129 @@ class KokpitController(private val context: Context, private val rootView: View)
                 topBarDivider.visibility = View.GONE
                 setWorkspaceSidebarVisible(false)
                 fullscreenWebContainer.removeAllViews()
-                fullscreenWebContainer.addView(
+                val videoContainer = object : FrameLayout(context) {
+                    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+                        if (event.actionMasked == MotionEvent.ACTION_DOWN) showWebControls()
+                        return super.dispatchTouchEvent(event)
+                    }
+                }
+                videoContainer.addView(
                     view,
+                    FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT
+                    )
+                )
+                fullscreenWebContainer.addView(
+                    videoContainer,
                     FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
                 )
+                attachWebControls(fullscreenWebContainer)
                 setSystemBarsHidden(true)
-                val exitBtn = Button(context).apply {
-                    text = "✕ Tam Ekrandan Çık"
-                    textSize = 12f; isAllCaps = false; setTextColor(0xFFFFFFFF.toInt())
-                    background = ThemeEngine.accentButton3D(context, currentPack(), 10f)
-                    setPadding(24, 10, 24, 10)
-                    layoutParams = FrameLayout.LayoutParams(
-                        FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
-                        Gravity.TOP or Gravity.END
-                    ).apply { setMargins(16, 16, 16, 16) }
-                    setOnClickListener { exitWebFullscreen() }
-                }
-                fullscreenWebContainer.addView(exitBtn)
                 fullscreenWebContainer.visibility = View.VISIBLE
+                showWebControls()
             }
             override fun onHideCustomView() { exitWebFullscreen() }
+        }
+    }
+
+    private var mobileStreamingUserAgent = ""
+
+    private fun createWebControlsBar() {
+        val bar = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(6), dp(5), dp(6), dp(5))
+            elevation = dp(10).toFloat()
+        }
+        val controls = listOf(
+            Triple("‹", "Back") {
+                if (customWebView != null) exitWebFullscreen()
+                else if (webView.canGoBack()) webView.goBack()
+                else showHomeGrid()
+            },
+            Triple("⌂", "Home") { showHomeGrid() },
+            Triple("⛶", "Fullscreen") {
+                if (customWebView != null) exitWebFullscreen()
+                else toggleWebImmersive(!isWebImmersive)
+            }
+        )
+        controls.forEach { (icon, description, action) ->
+            bar.addView(
+                TextView(context).apply {
+                    text = icon
+                    contentDescription = description
+                    textSize = 23f
+                    gravity = Gravity.CENTER
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener {
+                        mainHandler.removeCallbacks(hideWebControlsRunnable)
+                        action()
+                        if (panelWeb.visibility == View.VISIBLE) showWebControls()
+                    }
+                },
+                LinearLayout.LayoutParams(dp(44), dp(40)).apply {
+                    marginStart = dp(3)
+                    marginEnd = dp(3)
+                }
+            )
+        }
+        webControlsBar = bar
+        styleWebControls()
+        attachWebControls(webContentContainer)
+        mainHandler.removeCallbacks(hideWebControlsRunnable)
+    }
+
+    private fun styleWebControls() {
+        val pack = currentPack()
+        webControlsBar?.apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(26).toFloat()
+                setColor(pack.topBarBg)
+                setStroke(dp(1), pack.accent)
+            }
+            for (index in 0 until childCount) {
+                getChildAt(index).apply {
+                    setBackground(ThemeEngine.accentButton3D(context, pack, 20f))
+                    (this as? TextView)?.setTextColor(pack.textPrimary)
+                }
+            }
+        }
+    }
+
+    private fun attachWebControls(container: FrameLayout) {
+        val bar = webControlsBar ?: return
+        (bar.parent as? ViewGroup)?.removeView(bar)
+        container.addView(
+            bar,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            ).apply {
+                bottomMargin = dp(18)
+            }
+        )
+        bar.bringToFront()
+    }
+
+    private fun showWebControls() {
+        val bar = webControlsBar ?: return
+        mainHandler.removeCallbacks(hideWebControlsRunnable)
+        bar.animate().cancel()
+        bar.visibility = View.VISIBLE
+        bar.animate().alpha(1f).setDuration(160L).start()
+        mainHandler.postDelayed(hideWebControlsRunnable, 3_500L)
+    }
+
+    private fun hideWebControls() {
+        mainHandler.removeCallbacks(hideWebControlsRunnable)
+        webControlsBar?.apply {
+            animate().cancel()
+            alpha = 0f
+            visibility = View.GONE
         }
     }
 
@@ -1360,12 +1447,11 @@ class KokpitController(private val context: Context, private val rootView: View)
             setWorkspaceSidebarVisible(false)
             browserBar.visibility = View.GONE
             webBottomMediaBar.visibility = View.GONE
-            btnExitWebImmersive.visibility = View.VISIBLE
+            showWebControls()
         } else {
-            workspaceTopBar.visibility = View.VISIBLE
-            topBarDivider.visibility = View.VISIBLE
+            workspaceTopBar.visibility = if (webShowAddressBar) View.VISIBLE else View.GONE
+            topBarDivider.visibility = if (webShowAddressBar) View.VISIBLE else View.GONE
             browserBar.visibility = if (webShowAddressBar) View.VISIBLE else View.GONE
-            btnExitWebImmersive.visibility = View.GONE
         }
     }
 
@@ -1376,6 +1462,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         customWebCallback = null
         fullscreenWebContainer.removeAllViews()
         fullscreenWebContainer.visibility = View.GONE
+        attachWebControls(webContentContainer)
         if (webFullscreenTopBarWasVisible && !isWebImmersive) {
             workspaceTopBar.visibility = View.VISIBLE
             topBarDivider.visibility = View.VISIBLE
@@ -1383,6 +1470,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         if (webFullscreenSidebarWasVisible && !isWebImmersive) setWorkspaceSidebarVisible(true)
         setSystemBarsHidden(true)
         callback?.onCustomViewHidden()
+        if (panelWeb.visibility == View.VISIBLE) showWebControls()
     }
 
     private fun setSystemBarsHidden(hidden: Boolean) {
@@ -1663,9 +1751,6 @@ class KokpitController(private val context: Context, private val rootView: View)
         }
         btnToggleWebFull.setOnClickListener {
             toggleWebImmersive(!isWebImmersive)
-        }
-        btnExitWebImmersive.setOnClickListener {
-            toggleWebImmersive(false)
         }
         btnWebCredentials.setOnClickListener {
             if (activeWebAppKey.isNotEmpty()) showCredentialsDialog(activeWebAppKey)
@@ -2249,6 +2334,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     // =========================================================
     private fun stopAllBackgroundMedia(clearTvPlayback: Boolean = false, nextWebUrl: String? = null) {
         exitWebFullscreen(); toggleTvFullscreen(false); toggleWebImmersive(false); carKeyboard.hide()
+        hideWebControls()
         if (filmPlayerContainer.visibility == View.VISIBLE) closeFilmPlayer()
         clearWebPageForTransition(nextWebUrl)
         mainHandler.removeCallbacks(restoreQualityRunnable)
@@ -2291,7 +2377,6 @@ class KokpitController(private val context: Context, private val rootView: View)
         webView.stopLoading()
         webView.visibility = View.INVISIBLE
         lastWebMediaPlaying = null
-        abandonWebAudioFocus()
         if (nextUrl != null) {
             webView.loadUrl(nextUrl)
         } else if (activeWebAppKey.isNotEmpty()) {
@@ -2314,15 +2399,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         resumeFilmAfterSurfaceLoss = resumeFilmAfterSurfaceLoss || filmPlayer?.playWhenReady == true
         resumeRadioAfterSurfaceLoss = resumeRadioAfterSurfaceLoss || radioPlayer?.playWhenReady == true
         resumeGalleryAfterSurfaceLoss = resumeGalleryAfterSurfaceLoss || galleryPlayer?.playWhenReady == true
-        if (panelWeb.visibility == View.VISIBLE && lastWebMediaPlaying == true) {
-            executeWebMediaCommand("pause")
-            lastWebMediaPlaying = false
-            abandonWebAudioFocus()
-            mainHandler.removeCallbacks(webMediaPollRunnable)
-            carMediaSession?.updatePlayback(false, webView.title ?: activeWebAppKey, "Web • Duraklatıldı")
-        }
         if (panelWeb.visibility == View.VISIBLE) {
-            webView.onPause()
             flushCookiesAsync()
         }
         exoPlayer?.pause()
@@ -2330,7 +2407,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         radioPlayer?.pause()
         galleryPlayer?.pause()
         radioWaveView.setPlaying(false)
-        carMediaSession?.setInactive()
+        if (panelWeb.visibility != View.VISIBLE) carMediaSession?.setInactive()
     }
 
     fun resumeMediaAfterSurfaceRestored() {
@@ -2382,6 +2459,7 @@ class KokpitController(private val context: Context, private val rootView: View)
 
     private fun showHomeGrid(preserveTvPlayback: Boolean = false) {
         stopAllBackgroundMedia(clearTvPlayback = !preserveTvPlayback)
+        hideWebControls()
         currentAppId = "home"
         navHistory.clear()
         panelWorkspace.visibility = View.GONE
@@ -2581,6 +2659,7 @@ class KokpitController(private val context: Context, private val rootView: View)
 
     private fun applyTheme() {
         val pack = currentPack()
+        styleWebControls()
         rootKokpitFrame.setBackgroundColor(pack.bgMain)
 
         homeTopBar.background = ThemeEngine.card3D(context, pack, 14f)
@@ -5269,21 +5348,31 @@ class KokpitController(private val context: Context, private val rootView: View)
     }
 
     private fun openWeb(url: String, showBar: Boolean, appKey: String) {
+        webView.settings.userAgentString = if (appKey == "chrome") {
+            mobileStreamingUserAgent
+                .replace(Regex("\\(Linux; Android [^)]*\\)"), "(X11; Linux x86_64)")
+                .replace(" Mobile ", " ")
+        } else {
+            mobileStreamingUserAgent
+        }
         stopAllBackgroundMedia(nextWebUrl = url)
         activeWebAppKey = appKey
         webShowAddressBar = showBar
         isWebImmersive = false
         setWorkspaceSidebarVisible(false)
-        btnToggleSidebar.visibility = View.VISIBLE
+        btnToggleSidebar.visibility = View.GONE
         btnToggleWebVol.visibility = View.VISIBLE
-        btnToggleWebFull.visibility = View.VISIBLE
+        btnToggleWebFull.visibility = View.GONE
         btnWebCredentials.visibility = if (appKey.isNotEmpty()) View.VISIBLE else View.GONE
         browserBar.visibility = if (showBar) View.VISIBLE else View.GONE
         webBottomMediaBar.visibility = View.GONE
-        btnExitWebImmersive.visibility = View.GONE
+        workspaceTopBar.visibility = if (showBar) View.VISIBLE else View.GONE
+        topBarDivider.visibility = if (showBar) View.VISIBLE else View.GONE
         animateSmoothEntry(panelWeb)
         webView.visibility = View.INVISIBLE
         webView.onResume()
+        attachWebControls(webContentContainer)
+        showWebControls()
     }
 
     private fun refreshRemoteConfig() {
