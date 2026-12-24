@@ -343,7 +343,7 @@
                 </LinearLayout>
 
                 <!-- D. TAM EKRAN DOSTU WEB & YAYIN PLATFORMU PANELİ -->
-                <LinearLayout android:id="@+id/panelWeb" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:visibility="gone">
+                <LinearLayout android:id="@+id/panelWeb" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="#090D16" android:visibility="gone">
                     <LinearLayout android:id="@+id/browserBar" android:layout_width="match_parent" android:layout_height="40dp" android:orientation="horizontal" android:gravity="center_vertical" android:padding="4dp">
                         <Button android:id="@+id/btnWebBack" android:layout_width="34dp" android:layout_height="32dp" android:text="◀" android:padding="0dp" android:layout_marginRight="4dp" />
                         <Button android:id="@+id/btnWebReload" android:layout_width="34dp" android:layout_height="32dp" android:text="↻" android:padding="0dp" android:layout_marginRight="4dp" />
