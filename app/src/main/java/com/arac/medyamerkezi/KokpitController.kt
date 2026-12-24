@@ -611,7 +611,6 @@ class KokpitController(private val context: Context, private val rootView: View)
     private var isEditOrderMode = false
     private var selectedSwapIndex = -1
     private var activeWebAppKey = ""
-    private var pendingWebNavigationUrl: String? = null
     private var lastWebMediaPlaying: Boolean? = null
     private var webAudioFocusRequest: AudioFocusRequest? = null
     private var webAudioFocusHeld = false
@@ -820,7 +819,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         refreshVersionUi()
         mainHandler.post(tickerRunnable)
         ensureNotificationPermissionAndSync()
-        checkAuthAndStart(forceCloudRefresh = true)
+        checkAuthAndStart()
 
         lastRemoteConfigRefreshMs = SystemClock.elapsedRealtime()
         refreshRemoteConfig()
@@ -1125,10 +1124,10 @@ class KokpitController(private val context: Context, private val rootView: View)
         Toast.makeText(context, "Lisans hesabından çıkış yapıldı. Google Web oturumu korundu.", Toast.LENGTH_SHORT).show()
     }
 
-    private fun checkAuthAndStart(forceCloudRefresh: Boolean = false) {
+    private fun checkAuthAndStart() {
         val email = licenseManager.getLoggedInEmail()
-        val status = licenseManager.checkAccess(email, forceCloudRefresh)
-        if (!status.isAllowed) {
+        val status = licenseManager.checkAccess(email)
+        if (!isAccessAllowedDuringRevalidation(status)) {
             showAuthGate()
             return
         }
@@ -1147,6 +1146,9 @@ class KokpitController(private val context: Context, private val rootView: View)
         applyTheme()
         showHomeGrid()
     }
+
+    private fun isAccessAllowedDuringRevalidation(status: LicenseManager.AccessStatus): Boolean =
+        status.isAllowed || status.planLabel == "Lisans sunucuda doğrulanıyor"
 
     private fun showAuthGate() {
         stopAllBackgroundMedia(clearTvPlayback = true)
@@ -1170,14 +1172,16 @@ class KokpitController(private val context: Context, private val rootView: View)
 
     private fun updateLicenseIndicators() {
         val status = licenseManager.checkAccess(licenseManager.getLoggedInEmail())
-        if (!status.isAllowed && panelAuthGate.visibility != View.VISIBLE) {
+        val accessAllowed = isAccessAllowedDuringRevalidation(status)
+        if (!accessAllowed && panelAuthGate.visibility != View.VISIBLE) {
             showAuthGate()
             return
         }
-        if (status.isAllowed && panelAuthGate.visibility == View.VISIBLE && !gateReturnToSettings) {
+        if (accessAllowed && panelAuthGate.visibility == View.VISIBLE && !gateReturnToSettings) {
             checkAuthAndStart()
         }
         txtHomeLicenseBadge.text = when {
+            status.planLabel == "Lisans sunucuda doğrulanıyor" -> "◌ Lisans doğrulanıyor"
             status.isAdmin -> "🛡 Yönetici"
             status.isLicensed && status.isUnlimited -> "✓ Sınırsız"
             status.isLicensed -> "⏳ ${licenseManager.formatLicenseCountdown(status.remainingLicenseMs)}"
@@ -1187,6 +1191,7 @@ class KokpitController(private val context: Context, private val rootView: View)
             txtLicStatusTitle.text = status.planLabel
             txtLicDeviceId.text = "Cihaz Kimliği: ${status.deviceId}"
             txtLicCountdown.text = when {
+                status.planLabel == "Lisans sunucuda doğrulanıyor" -> "LİSANS DOĞRULANIYOR"
                 status.isAdmin -> "YÖNETİCİ"
                 status.isLicensed && status.isUnlimited -> "SINIRSIZ AKTİF"
                 status.isLicensed -> licenseManager.formatLicenseCountdown(status.remainingLicenseMs)
@@ -1256,22 +1261,17 @@ class KokpitController(private val context: Context, private val rootView: View)
                 return !isAllowedWebUrl(url)
             }
 
+            override fun onPageCommitVisible(view: WebView?, url: String?) {
+                super.onPageCommitVisible(view, url)
+                if (view === webView && panelWeb.visibility == View.VISIBLE) {
+                    webView.visibility = View.VISIBLE
+                }
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 val u = url?.lowercase(Locale.ROOT) ?: ""
-                if (u == "about:blank") {
-                    val nextUrl = pendingWebNavigationUrl
-                    pendingWebNavigationUrl = null
-                    if (nextUrl != null) {
-                        webView.loadUrl(nextUrl)
-                    } else {
-                        webView.onPause()
-                    }
-                    return
-                }
-                if (pendingWebNavigationUrl != null || activeWebAppKey.isEmpty()) return
-                webView.visibility = View.VISIBLE
-                CookieManager.getInstance().flush()
+                if (activeWebAppKey.isEmpty()) return
                 if (u.contains("mackolik")) {
                     injectMackolikFix()
                 }
@@ -1598,7 +1598,9 @@ class KokpitController(private val context: Context, private val rootView: View)
             }
         }
         btnGateSwitchEmail.setOnClickListener {
-            if (gateReturnToSettings && licenseManager.checkAccess(licenseManager.getLoggedInEmail()).isAllowed) {
+            if (gateReturnToSettings &&
+                isAccessAllowedDuringRevalidation(licenseManager.checkAccess(licenseManager.getLoggedInEmail()))
+            ) {
                 gateReturnToSettings = false
                 panelAuthGate.visibility = View.GONE
                 panelWorkspace.visibility = View.VISIBLE
@@ -2003,9 +2005,8 @@ class KokpitController(private val context: Context, private val rootView: View)
         }
         btnGoogleSignIn.setOnClickListener {
             CookieManager.getInstance().setAcceptCookie(true)
-            openAppById("chrome")
-            webView.loadUrl("https://accounts.google.com/ServiceLogin")
-            CookieManager.getInstance().flush()
+            CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
+            openAppById("chrome", targetUrl = "https://accounts.google.com/ServiceLogin")
         }
         btnSaveGlobalAppName.setOnClickListener {
             if (!licenseManager.isAdmin(licenseManager.getLoggedInEmail())) return@setOnClickListener
@@ -2287,18 +2288,25 @@ class KokpitController(private val context: Context, private val rootView: View)
 
     private fun clearWebPageForTransition(nextUrl: String? = null) {
         mainHandler.removeCallbacks(webMediaPollRunnable)
-        if (activeWebAppKey.isNotEmpty()) {
-            webView.evaluateJavascript(
-                "(function(){document.querySelectorAll('video,audio').forEach(function(m){m.pause();m.muted=true;});})()",
-                null
-            )
-        }
         webView.stopLoading()
         webView.visibility = View.INVISIBLE
-        pendingWebNavigationUrl = nextUrl
         lastWebMediaPlaying = null
         abandonWebAudioFocus()
-        webView.loadUrl("about:blank")
+        if (nextUrl != null) {
+            webView.loadUrl(nextUrl)
+        } else if (activeWebAppKey.isNotEmpty()) {
+            webView.evaluateJavascript(
+                "(function(){document.querySelectorAll('video,audio').forEach(function(m){m.pause();m.muted=true;});})()"
+            ) {
+                if (!isReleased) {
+                    webView.onPause()
+                    flushCookiesAsync()
+                }
+            }
+        } else {
+            webView.onPause()
+            flushCookiesAsync()
+        }
     }
 
     fun pauseMediaForSurfaceLoss() {
@@ -2313,7 +2321,10 @@ class KokpitController(private val context: Context, private val rootView: View)
             mainHandler.removeCallbacks(webMediaPollRunnable)
             carMediaSession?.updatePlayback(false, webView.title ?: activeWebAppKey, "Web • Duraklatıldı")
         }
-        if (panelWeb.visibility == View.VISIBLE) webView.onPause()
+        if (panelWeb.visibility == View.VISIBLE) {
+            webView.onPause()
+            flushCookiesAsync()
+        }
         exoPlayer?.pause()
         filmPlayer?.pause()
         radioPlayer?.pause()
@@ -2324,7 +2335,7 @@ class KokpitController(private val context: Context, private val rootView: View)
 
     fun resumeMediaAfterSurfaceRestored() {
         val access = licenseManager.checkAccess(licenseManager.getLoggedInEmail())
-        if (!access.isAllowed) {
+        if (!isAccessAllowedDuringRevalidation(access)) {
             showAuthGate()
             return
         }
@@ -2397,7 +2408,11 @@ class KokpitController(private val context: Context, private val rootView: View)
         showSettingsPanel(tabIndex)
     }
 
-    private fun openAppById(rawId: String, recordHistory: Boolean = true) {
+    private fun openAppById(
+        rawId: String,
+        recordHistory: Boolean = true,
+        targetUrl: String? = null
+    ) {
         val id = if (rawId == "blutv") "hbomax" else rawId
         if (id == "exit") { closeApplicationCleanly(); return }
         if (recordHistory && currentAppId != id) {
@@ -2435,7 +2450,7 @@ class KokpitController(private val context: Context, private val rootView: View)
                 txtWorkspaceTitle.text = app.title
                 val showAddr = (id == "chrome")
                 val credKey = if (app.supportsCredentials) id else ""
-                openWeb(app.url, showBar = showAddr, appKey = credKey)
+                openWeb(targetUrl ?: app.url, showBar = showAddr, appKey = credKey)
             }
         }
     }
@@ -5538,12 +5553,22 @@ class KokpitController(private val context: Context, private val rootView: View)
         mainHandler.removeCallbacks(restoreQualityRunnable)
         mainHandler.removeCallbacks(hideHudRunnable)
         stopAllBackgroundMedia(clearTvPlayback = true)
-        CookieManager.getInstance().flush()
+        flushCookiesAsync()
         webView.destroy()
         carMediaSession?.release(); carMediaSession = null
         exoPlayer?.release(); exoPlayer = null
         filmPlayer?.release(); filmPlayer = null
         radioPlayer?.release(); radioPlayer = null
         galleryPlayer?.release(); galleryPlayer = null
+    }
+
+    private fun flushCookiesAsync() {
+        Thread {
+            CookieManager.getInstance().flush()
+        }.apply {
+            name = "Oscar-CookieFlush"
+            isDaemon = true
+            start()
+        }
     }
 }
