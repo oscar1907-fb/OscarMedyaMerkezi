@@ -34,6 +34,8 @@ class LicenseManager(private val context: Context) {
         private const val TRIAL_DURATION_MS = 24L * 60L * 60L * 1000L // 24 Saat
         private const val CLOUD_RECHECK_INTERVAL_MS = 30_000L
         private const val CLOUD_RETRY_INTERVAL_MS = 30_000L
+        private const val LICENSE_OFFLINE_GRACE_MS = 5L * 60L * 1000L
+        private const val LICENSE_REVALIDATION_WAIT_MS = 15L * 1000L
 
         const val DEFAULT_REMOTE_CONFIG_URL =
             "https://raw.githubusercontent.com/oscar1907-fb/OscarMedya-Yayin/main/remote_config.json"
@@ -49,6 +51,9 @@ class LicenseManager(private val context: Context) {
 
         @Volatile
         private var pendingActiveLicenseCheck: String? = null
+
+        @Volatile
+        private var activeLicenseCheckStartedElapsedMs = 0L
 
         @Volatile
         private var transientLoggedInEmail: String? = null
@@ -128,6 +133,12 @@ class LicenseManager(private val context: Context) {
 
     fun setLoggedInEmail(email: String, remember: Boolean = isRememberLoginEnabled()) {
         val clean = email.trim().lowercase(Locale.ROOT)
+        if (getLoggedInEmail()?.trim()?.lowercase(Locale.ROOT) != clean) {
+            globalPrefs().edit()
+                .remove("admin_api_secret")
+                .remove("admin_secret_verified")
+                .apply()
+        }
         transientLoggedInEmail = clean
         globalPrefs().edit()
             .putBoolean("remember_login", remember)
@@ -148,6 +159,7 @@ class LicenseManager(private val context: Context) {
         globalPrefs().edit()
             .remove("logged_in_email")
             .remove("admin_api_secret")
+            .remove("admin_secret_verified")
             .apply()
     }
 
@@ -220,19 +232,34 @@ class LicenseManager(private val context: Context) {
         return listOf(ADMIN_EMAIL.lowercase(Locale.ROOT))
     }
 
-    fun isAdmin(email: String?): Boolean {
+    private fun isAdminEmail(email: String?): Boolean {
         val clean = email?.trim()?.lowercase(Locale.ROOT) ?: return false
         if (clean.isEmpty()) return false
         return getAdminEmails().any { it.equals(clean, ignoreCase = true) }
     }
 
+    fun isAdmin(email: String?): Boolean =
+        context.packageName == "com.oscar.medya" &&
+            isAdminEmail(email) &&
+            getAdminSecret().isNotEmpty()
+
     private fun requireAdmin(): Boolean = isAdmin(getLoggedInEmail())
 
-    private fun getAdminSecret(): String =
-        globalPrefs().getString("admin_api_secret", "")?.trim() ?: ""
+    private fun getAdminSecret(): String {
+        val prefs = globalPrefs()
+        val secret = prefs.getString("admin_api_secret", "")?.trim().orEmpty()
+        val verification = prefs.getString("admin_secret_verified", "").orEmpty()
+        return secret.takeIf {
+            it.isNotEmpty() && verification == localBindingTag(it, "ADMIN_SECRET")
+        }.orEmpty()
+    }
 
     private fun saveAdminSecret(secret: String) {
-        globalPrefs().edit().putString("admin_api_secret", secret.trim()).apply()
+        val clean = secret.trim()
+        globalPrefs().edit()
+            .putString("admin_api_secret", clean)
+            .putString("admin_secret_verified", localBindingTag(clean, "ADMIN_SECRET"))
+            .apply()
     }
 
     fun getLicenseApiUrl(): String {
@@ -266,6 +293,25 @@ class LicenseManager(private val context: Context) {
             lastServer
         }
         return maxOf(wall, estimatedServer)
+    }
+
+    fun syncServerTimeAsync() {
+        if (context.packageName != "com.oscar.medya") return
+        val apiUrl = getLicenseApiUrl()
+        if (apiUrl.isEmpty()) return
+        Thread {
+            try {
+                val queryUrl =
+                    "$apiUrl?token=${Uri.encode(CLIENT_API_TOKEN)}&action=time" +
+                        "&t=${System.currentTimeMillis()}"
+                val body = httpGetFollowRedirects(queryUrl) ?: return@Thread
+                val response = JSONObject(body)
+                if (response.optBoolean("ok", false)) {
+                    recordServerTime(response.optLong("serverNow", 0L))
+                }
+            } catch (_: Exception) {
+            }
+        }.start()
     }
 
     // =========================================================
@@ -437,6 +483,7 @@ class LicenseManager(private val context: Context) {
         if (!force && elapsedNow - lastActiveKeyCloudCheckMs < minGap) return
         lastActiveKeyCloudCheckMs = elapsedNow
         pendingActiveLicenseCheck = checkIdentity
+        activeLicenseCheckStartedElapsedMs = elapsedNow
 
         val devId = getDeviceId()
         Thread {
@@ -447,14 +494,12 @@ class LicenseManager(private val context: Context) {
                         "&deviceId=${Uri.encode(devId)}&t=${System.currentTimeMillis()}"
                 val body = httpGetFollowRedirects(queryUrl) ?: return@Thread
                 val json = JSONObject(body)
-                if (!json.optBoolean("ok", false)) return@Thread
-
                 val serverNow = json.optLong("serverNow", 0L)
                 recordServerTime(serverNow)
-
                 val blocked = json.optBoolean("blocked", false)
-                val valid = json.optBoolean("valid", false)
-                val status = json.optString("status", "").uppercase(Locale.ROOT)
+                val status = json.optString("status")
+                    .ifBlank { json.optString("reason") }
+                    .uppercase(Locale.ROOT)
 
                 if (blocked || status == "REVOKED" || status == "DELETED") {
                     addBlockedKey(key)
@@ -463,9 +508,14 @@ class LicenseManager(private val context: Context) {
                     return@Thread
                 }
 
-                if (!valid || status == "NOT_FOUND" || status == "EMAIL_MISMATCH" ||
+                if (status == "NOT_FOUND" || status == "EMAIL_MISMATCH" ||
                     status == "DEVICE_MISMATCH" || status == "EXPIRED"
                 ) {
+                    clearUserActiveLicense(email, key)
+                    return@Thread
+                }
+                if (!json.optBoolean("ok", false)) return@Thread
+                if (!json.optBoolean("valid", false)) {
                     clearUserActiveLicense(email, key)
                     return@Thread
                 }
@@ -477,6 +527,7 @@ class LicenseManager(private val context: Context) {
             } finally {
                 if (pendingActiveLicenseCheck == checkIdentity) {
                     pendingActiveLicenseCheck = null
+                    activeLicenseCheckStartedElapsedMs = 0L
                 }
             }
         }.start()
@@ -687,6 +738,9 @@ class LicenseManager(private val context: Context) {
     fun checkAccess(email: String?, forceCloudRefresh: Boolean = false): AccessStatus {
         val devId = getDeviceId()
         val clean = email?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        if (context.packageName != "com.oscar.medya") {
+            return AccessStatus(false, false, false, 0L, "Uygulama kimliği doğrulanamadı", devId, 0L, false)
+        }
         if (clean.isNotEmpty() && isAdmin(clean) && getAdminSecret().isNotEmpty()) {
             return AccessStatus(true, true, true, 0L, "Yönetici (Sınırsız)", devId, 0L, true)
         }
@@ -727,7 +781,17 @@ class LicenseManager(private val context: Context) {
                         urgent = true,
                         force = forceCloudRefresh
                     )
-                    return AccessStatus(false, false, false, 0L, "Lisans sunucuda doğrulanıyor", devId, 0L, false)
+                    val verificationAge = now - lastVerified
+                    val withinOfflineGrace =
+                        lastVerified > 0L && verificationAge in 0..LICENSE_OFFLINE_GRACE_MS
+                    val checkStarted = activeLicenseCheckStartedElapsedMs
+                    val withinRevalidationWait =
+                        pendingActiveLicenseCheck == checkIdentity &&
+                            checkStarted > 0L &&
+                            SystemClock.elapsedRealtime() - checkStarted in 0..LICENSE_REVALIDATION_WAIT_MS
+                    if (!withinOfflineGrace && !withinRevalidationWait) {
+                        return AccessStatus(false, false, false, 0L, "Lisans sunucuda doğrulanıyor", devId, 0L, false)
+                    }
                 }
 
                 return if (savedExp == 0L) {
@@ -851,11 +915,14 @@ class LicenseManager(private val context: Context) {
     // LİSANS ETKİNLEŞTİRME (YALNIZCA SUNUCU ONAYLI)
     // =========================================================
     fun activateLicense(rawKey: String, email: String): Pair<Boolean, String> {
+        if (context.packageName != "com.oscar.medya") {
+            return Pair(false, "Uygulama kimliği doğrulanamadı.")
+        }
         val cleanMail = email.trim().lowercase(Locale.ROOT)
         val trimmedInput = rawKey.trim()
 
         // Yönetici telefonunda ADMIN_SECRET doğrulama kısayolu (APK içinde şifre tutulmaz)
-        if (trimmedInput.startsWith("ADMIN:", ignoreCase = true) && isAdmin(cleanMail)) {
+        if (trimmedInput.startsWith("ADMIN:", ignoreCase = true) && isAdminEmail(cleanMail)) {
             val candidateSecret = trimmedInput.substringAfter(":").trim()
             if (candidateSecret.isEmpty()) {
                 return Pair(false, "ADMIN: sonrasına Apps Script yönetici şifrenizi yazın.")
@@ -905,7 +972,12 @@ class LicenseManager(private val context: Context) {
             val reason = res.optString("reason", "")
             if (reason == "REVOKED" || reason == "DELETED") {
                 addBlockedKey(key)
+            }
+            if (reason == "REVOKED" || reason == "DELETED" ||
+                reason == "DEVICE_MISMATCH" || reason == "EXPIRED"
+            ) {
                 clearUserActiveLicense(cleanMail, key)
+                globalPrefs().edit().putBoolean("device_license_ever_activated", true).apply()
             }
             val serverMsg = res.optString("message", "").trim()
             return Pair(false, serverMsg.ifEmpty { "Lisans anahtarı doğrulanamadı ($reason)." })

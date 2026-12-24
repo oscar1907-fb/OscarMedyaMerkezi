@@ -352,9 +352,8 @@
                         <Button android:id="@+id/btnWebGo" android:layout_width="wrap_content" android:layout_height="32dp" android:text="Git" android:textSize="12sp" android:textColor="#FFFFFF" android:paddingLeft="12dp" android:paddingRight="12dp" />
                     </LinearLayout>
 
-                    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+                    <FrameLayout android:id="@+id/webContentContainer" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
                         <WebView android:id="@+id/webView" android:layout_width="match_parent" android:layout_height="match_parent" />
-                        <Button android:id="@+id/btnExitWebImmersive" android:layout_width="wrap_content" android:layout_height="32dp" android:layout_gravity="top|end" android:layout_margin="8dp" android:text="✕ Menü" android:textSize="11sp" android:textAllCaps="false" android:textColor="#FFFFFF" android:paddingLeft="10dp" android:paddingRight="10dp" android:alpha="0.72" android:background="@drawable/btn_3d_dark" android:visibility="gone" />
                     </FrameLayout>
 
                     <LinearLayout android:id="@+id/webBottomMediaBar" android:layout_width="match_parent" android:layout_height="38dp" android:orientation="horizontal" android:gravity="center_vertical" android:paddingLeft="10dp" android:paddingRight="10dp" android:visibility="gone">
