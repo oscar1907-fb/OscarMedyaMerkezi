@@ -439,7 +439,6 @@ class KokpitController(private val context: Context, private val rootView: View)
     private val secGeneralBox = rootView.findViewById(R.id.secGeneralBox) as LinearLayout
     private val updateCardBox = rootView.findViewById(R.id.updateCardBox) as LinearLayout
     private val txtUpdateVersionInfo = rootView.findViewById(R.id.txtUpdateVersionInfo) as TextView
-    private val txtUpdateStatus = rootView.findViewById(R.id.txtUpdateStatus) as TextView
     private val btnCheckUpdate = rootView.findViewById(R.id.btnCheckUpdate) as Button
     private val txtOrientLabel = rootView.findViewById(R.id.txtOrientLabel) as TextView
     private val btnSetOrientAuto = rootView.findViewById(R.id.btnSetOrientAuto) as Button
@@ -806,13 +805,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         }, 1800)
 
         mainHandler.postDelayed({
-            UpdateManager.checkForUpdate(
-                context = context,
-                manualCheck = false,
-                isPhoneDevice = isPhoneDevice
-            ) { statusText ->
-                txtUpdateStatus.text = statusText
-            }
+            UpdateManager.checkForUpdate(context, manualCheck = false, isPhoneDevice = isPhoneDevice)
         }, 3000)
     }
 
@@ -960,7 +953,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     private fun refreshVersionUi() {
         val vName = UpdateManager.getCurrentVersionName(context)
         val vCode = UpdateManager.getCurrentVersionCode(context)
-        txtUpdateVersionInfo.text = "🚀 Mevcut Sürüm: v$vName (Yapı #$vCode)"
+        txtUpdateVersionInfo.text = "Mevcut sürüm: v$vName (Yapı #$vCode)"
     }
 
     private fun setupTvGestures() {
@@ -1915,13 +1908,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         btnAdminNextPage.setOnClickListener { adminCurrentPage++; renderAdminKeys() }
 
         btnCheckUpdate.setOnClickListener {
-            UpdateManager.checkForUpdate(
-                context = context,
-                manualCheck = true,
-                isPhoneDevice = isPhoneDevice
-            ) { statusText ->
-                txtUpdateStatus.text = statusText
-            }
+            UpdateManager.checkForUpdate(context, manualCheck = true, isPhoneDevice = isPhoneDevice)
         }
         btnSetOrientAuto.setOnClickListener { saveAndApplyOrientation("auto") }
         btnSetOrientLand.setOnClickListener { saveAndApplyOrientation("landscape") }
@@ -2073,7 +2060,7 @@ class KokpitController(private val context: Context, private val rootView: View)
 
     private fun refreshSystemHealthUi() {
         val notifOk = BackgroundSyncWorker.canPostNotifications(context)
-        txtHealthNotif.text = if (notifOk) "✅ Bildirim İzni: Açık (Duyuru & Güncelleme aktif)" else "❌ Bildirim İzni: Kapalı (Bildirim gelmez)"
+        txtHealthNotif.text = if (notifOk) "✅ Bildirim İzni: Açık (Duyurular etkin)" else "❌ Bildirim İzni: Kapalı (Bildirim gelmez)"
         txtHealthNotif.setTextColor(if (notifOk) 0xFF10B981.toInt() else 0xFFEF4444.toInt())
 
         val batteryFree = try {
@@ -2619,7 +2606,6 @@ class KokpitController(private val context: Context, private val rootView: View)
 
         updateCardBox.background = ThemeEngine.roundedBox(context, pack.inputBg, pack.accent, 12f)
         txtUpdateVersionInfo.setTextColor(pack.textPrimary)
-        txtUpdateStatus.setTextColor(pack.textSecondary)
         btnCheckUpdate.background = ThemeEngine.accentButton3D(context, pack, 10f)
 
         btnSaveFilmM3u.background = ThemeEngine.accentButton3D(context, pack, 10f)

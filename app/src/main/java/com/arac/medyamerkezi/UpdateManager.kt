@@ -1,32 +1,22 @@
 package com.arac.medyamerkezi
 
-import android.app.AlertDialog
+import android.app.Activity
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.os.Handler
-import android.os.Looper
+import android.util.Log
 import android.widget.Toast
-import org.json.JSONObject
-import java.io.BufferedReader
-import java.io.InputStreamReader
-import java.net.HttpURLConnection
-import java.net.URL
+import com.google.android.play.core.appupdate.AppUpdateManagerFactory
+import com.google.android.play.core.appupdate.AppUpdateOptions
+import com.google.android.play.core.install.model.AppUpdateType
+import com.google.android.play.core.install.model.UpdateAvailability
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 object UpdateManager {
 
-    private const val RELEASE_API_URL =
-        "https://api.github.com/repos/oscar1907-fb/OscarMedya-Yayin/releases/latest"
-    private const val PLAY_STORE_URL = "https://play.google.com/store/apps/details?id="
-
-    private val mainHandler = Handler(Looper.getMainLooper())
-    private var lastAutoPromptedVersion = -1L
-
-    data class ReleaseInfo(
-        val versionCode: Long,
-        val versionName: String,
-        val releaseNotes: String
-    )
+    private const val UPDATE_REQUEST_CODE = 8250
+    private const val UPDATE_CHECK_TIMEOUT_SECONDS = 10L
+    private var lastAutoPromptedVersion = -1
 
     @Suppress("DEPRECATION")
     fun getCurrentVersionCode(context: Context): Long = try {
@@ -42,121 +32,115 @@ object UpdateManager {
         "1.0"
     }
 
-    fun checkForUpdate(
-        context: Context,
-        manualCheck: Boolean,
-        isPhoneDevice: Boolean,
-        onStatusText: ((String) -> Unit)? = null
-    ) {
-        if (manualCheck) onStatusText?.invoke("⏳ Güncelleme kontrol ediliyor...")
-        Thread {
-            try {
-                val release = fetchLatestRelease()
-                val localCode = getCurrentVersionCode(context)
-                val localName = getCurrentVersionName(context)
-                mainHandler.post {
-                    if (release == null) {
-                        val message = "⚠ Sürüm sunucusuna ulaşılamadı. (Mevcut: v$localName)"
-                        onStatusText?.invoke(message)
-                        if (manualCheck) Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                        return@post
+    fun checkForUpdate(context: Context, manualCheck: Boolean, isPhoneDevice: Boolean) {
+        val manager = try {
+            AppUpdateManagerFactory.create(context.applicationContext)
+        } catch (error: Exception) {
+            Log.w("OscarUpdates", "Google Play güncelleme denetimi başlatılamadı.", error)
+            if (manualCheck) {
+                Toast.makeText(context, "Google Play güncellemeleri kontrol edilemedi.", Toast.LENGTH_LONG).show()
+            }
+            return
+        }
+        manager.appUpdateInfo
+            .addOnSuccessListener { info ->
+                val updateInProgress =
+                    info.updateAvailability() == UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS
+                val updateAvailable = info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE
+                if (!updateAvailable && !updateInProgress) {
+                    if (manualCheck) {
+                        Toast.makeText(context, "Google Play'de yeni güncelleme yok.", Toast.LENGTH_SHORT).show()
                     }
+                    return@addOnSuccessListener
+                }
 
-                    if (release.versionCode > localCode) {
-                        val message = "🆕 Yeni sürüm hazır: ${release.versionName} (Mevcut: v$localName)"
-                        onStatusText?.invoke(message)
+                val activity = context as? Activity
+                if (!isPhoneDevice || activity == null || activity.isFinishing || activity.isDestroyed) {
+                    if (manualCheck) {
+                        Toast.makeText(
+                            context,
+                            "Google Play güncellemesini telefonunuzdan başlatın.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                    return@addOnSuccessListener
+                }
+
+                val versionCode = info.availableVersionCode()
+                if (!manualCheck && lastAutoPromptedVersion == versionCode && !updateInProgress) {
+                    return@addOnSuccessListener
+                }
+
+                val updateType = when {
+                    info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE) -> AppUpdateType.IMMEDIATE
+                    info.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE) -> AppUpdateType.FLEXIBLE
+                    else -> {
                         if (manualCheck) {
-                            showUpdateDialog(context, release, isPhoneDevice)
-                        } else if (isPhoneDevice && lastAutoPromptedVersion != release.versionCode) {
-                            lastAutoPromptedVersion = release.versionCode
-                            showUpdateDialog(context, release, isPhoneDevice)
+                            Toast.makeText(
+                                context,
+                                "Google Play güncellemesi şu anda başlatılamıyor.",
+                                Toast.LENGTH_LONG
+                            ).show()
                         }
-                    } else {
-                        val message = "✅ Uygulamanız güncel (v$localName)"
-                        onStatusText?.invoke(message)
-                        if (manualCheck) Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                        return@addOnSuccessListener
                     }
                 }
-            } catch (_: Exception) {
-                mainHandler.post {
-                    val message = "⚠ Güncelleme kontrolü başarısız oldu."
-                    onStatusText?.invoke(message)
-                    if (manualCheck) Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                lastAutoPromptedVersion = versionCode
+                try {
+                    manager.startUpdateFlowForResult(
+                        info,
+                        AppUpdateOptions.newBuilder(updateType).build(),
+                        activity,
+                        UPDATE_REQUEST_CODE
+                    )
+                } catch (error: Exception) {
+                    Log.w("OscarUpdates", "Google Play uygulama güncelleme akışı başlatılamadı.", error)
+                    if (manualCheck) {
+                        Toast.makeText(context, "Google Play güncellemesi başlatılamadı.", Toast.LENGTH_LONG).show()
+                    }
                 }
             }
-        }.start()
+            .addOnFailureListener { error ->
+                Log.w("OscarUpdates", "Google Play güncelleme durumu alınamadı.", error)
+                if (manualCheck) {
+                    Toast.makeText(context, "Google Play güncellemeleri kontrol edilemedi.", Toast.LENGTH_LONG).show()
+                }
+            }
     }
 
-    private fun fetchLatestRelease(): ReleaseInfo? {
-        val connection = URL(RELEASE_API_URL).openConnection() as HttpURLConnection
+    fun getAvailablePlayStoreVersion(context: Context): Int? {
+        val result = AtomicReference<Int?>()
+        val failure = AtomicReference<Exception?>()
+        val completed = CountDownLatch(1)
+
         try {
-            connection.connectTimeout = 7000
-            connection.readTimeout = 7000
-            connection.setRequestProperty("Accept", "application/vnd.github+json")
-            connection.setRequestProperty("User-Agent", "Oscar-Android")
-            if (connection.responseCode != HttpURLConnection.HTTP_OK) return null
-
-            val body = BufferedReader(InputStreamReader(connection.inputStream, Charsets.UTF_8)).use {
-                it.readText()
-            }
-            val json = JSONObject(body)
-            val tag = json.optString("tag_name", "").trim()
-            val code = tag.substringAfterLast('.').toLongOrNull() ?: return null
-            return ReleaseInfo(
-                versionCode = code,
-                versionName = tag.ifEmpty { "v1.0.$code" },
-                releaseNotes = json.optString("body", "").trim()
-            )
-        } finally {
-            connection.disconnect()
-        }
-    }
-
-    private fun showUpdateDialog(context: Context, release: ReleaseInfo, isPhoneDevice: Boolean) {
-        val currentName = getCurrentVersionName(context)
-        val details = buildString {
-            append("Mevcut Sürüm: v$currentName\n")
-            append("Yeni Sürüm: ${release.versionName}\n")
-            if (release.releaseNotes.isNotEmpty()) {
-                append("\nSürüm Notu:\n")
-                append(release.releaseNotes.take(400))
-            }
-            if (isPhoneDevice) {
-                append("\n\nGüncellemeyi Google Play Store üzerinden yükleyebilirsiniz.")
-            } else {
-                append("\n\nGoogle Play Store'dan güncellemek için telefonunuzdan Oscar'ı açın.")
-            }
+            AppUpdateManagerFactory.create(context.applicationContext)
+                .appUpdateInfo
+                .addOnSuccessListener { info ->
+                    if (info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE &&
+                        (info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE) ||
+                            info.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE))
+                    ) {
+                        result.set(info.availableVersionCode())
+                    }
+                    completed.countDown()
+                }
+                .addOnFailureListener { error ->
+                    failure.set(error)
+                    completed.countDown()
+                }
+        } catch (error: Exception) {
+            Log.w("OscarUpdates", "Google Play güncelleme denetimi başlatılamadı.", error)
+            return null
         }
 
-        val builder = AlertDialog.Builder(context)
-            .setTitle("🚀 Yeni Oscar Güncellemesi")
-            .setMessage(details)
-            .setNegativeButton("Sonra", null)
-
-        if (isPhoneDevice) {
-            builder.setPositiveButton("Google Play'de Aç") { _, _ ->
-                openPlayStore(context)
-            }
-        } else {
-            builder.setPositiveButton("Tamam", null)
+        if (!completed.await(UPDATE_CHECK_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+            Log.w("OscarUpdates", "Google Play güncelleme denetimi zaman aşımına uğradı.")
+            return null
         }
-        builder.showSafely(context)
-    }
-
-    private fun openPlayStore(context: Context) {
-        val packageName = context.packageName
-        val marketIntent = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$packageName"))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        try {
-            context.startActivity(marketIntent)
-        } catch (_: Exception) {
-            val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse("$PLAY_STORE_URL$packageName"))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            try {
-                context.startActivity(webIntent)
-            } catch (_: Exception) {
-                Toast.makeText(context, "Google Play Store açılamadı.", Toast.LENGTH_LONG).show()
-            }
+        failure.get()?.let {
+            Log.w("OscarUpdates", "Google Play güncelleme durumu alınamadı.", it)
         }
+        return result.get()
     }
 }

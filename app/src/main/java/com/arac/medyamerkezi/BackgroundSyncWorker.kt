@@ -9,9 +9,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.AudioAttributes
-import android.media.RingtoneManager
 import android.os.Build
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -39,16 +38,16 @@ class BackgroundSyncWorker(
     companion object {
         private const val PERIODIC_WORK_NAME = "Oscar_PeriodicSync_V3"
         private const val IMMEDIATE_WORK_NAME = "Oscar_ImmediateSync_V3"
-        const val CHANNEL_ID = "oscar_heads_up_v3"
+        const val CHANNEL_ID = "oscar_announcements_v4"
+        private const val UPDATE_CHANNEL_ID = "oscar_play_updates_v1"
         private const val NOTIF_ID_ANNOUNCEMENT = 4101
-        private const val NOTIF_ID_UPDATE = 4102
+        private const val NOTIF_ID_PLAY_UPDATE = 4102
+        private const val OBSOLETE_CHANNEL_ID = "oscar_heads_up_v3"
 
         private const val DUYURU_API_URL =
             "https://api.github.com/repos/oscar1907-fb/OscarMedya-Yayin/contents/duyuru.json"
         private const val DUYURU_RAW_URL =
             "https://raw.githubusercontent.com/oscar1907-fb/OscarMedya-Yayin/main/duyuru.json"
-        private const val RELEASE_API_URL =
-            "https://api.github.com/repos/oscar1907-fb/OscarMedya-Yayin/releases/latest"
 
         fun canPostNotifications(context: Context): Boolean {
             if (Build.VERSION.SDK_INT >= 33 &&
@@ -63,26 +62,34 @@ class BackgroundSyncWorker(
         fun ensureNotificationChannel(context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                nm.deleteNotificationChannel(OBSOLETE_CHANNEL_ID)
                 val existingChannel = nm.getNotificationChannel(CHANNEL_ID)
                 val channel = existingChannel ?: NotificationChannel(
                     CHANNEL_ID,
-                    "Oscar Duyuru ve Güncelleme Uyarıları",
-                    NotificationManager.IMPORTANCE_HIGH
+                    "Oscar Duyuruları",
+                    NotificationManager.IMPORTANCE_DEFAULT
                 ).apply {
-                    val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-                    val audioAttrs = AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build()
-                    enableLights(true)
-                    enableVibration(true)
-                    vibrationPattern = longArrayOf(0L, 250L, 150L, 250L)
-                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-                    setSound(soundUri, audioAttrs)
+                    lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+                    enableLights(false)
+                    enableVibration(false)
+                    setSound(null, null)
                 }
-                channel.name = "Oscar Duyuru ve Güncelleme Uyarıları"
-                channel.description = "Oscar duyuru ve güncelleme bildirimleri"
+                channel.name = "Oscar Duyuruları"
+                channel.description = "Oscar uygulama duyuruları"
                 nm.createNotificationChannel(channel)
+                nm.createNotificationChannel(
+                    NotificationChannel(
+                        UPDATE_CHANNEL_ID,
+                        "Oscar Play Store güncellemeleri",
+                        NotificationManager.IMPORTANCE_DEFAULT
+                    ).apply {
+                        description = "Google Play'de bulunan uygulama güncellemeleri"
+                        lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+                        enableLights(false)
+                        enableVibration(false)
+                        setSound(null, null)
+                    }
+                )
             }
         }
 
@@ -138,7 +145,7 @@ class BackgroundSyncWorker(
         }
         ensureNotificationChannel(applicationContext)
         checkAnnouncementInBackground()
-        checkUpdateInBackground()
+        checkPlayStoreUpdateInBackground()
         return Result.success()
     }
 
@@ -202,9 +209,9 @@ class BackgroundSyncWorker(
                 if (isEmpty()) append("Yeni duyuru yayınlandı. Detayları görmek için dokunun.")
             }
 
-            val posted = showHeadsUpNotification(
+            val posted = showNotification(
                 notifId = NOTIF_ID_ANNOUNCEMENT,
-                title = "🔔 $title",
+                title = title,
                 shortText = msg.ifEmpty { "Yeni duyuru yayınlandı. Detaylar için dokunun." },
                 expandedText = detailText
             )
@@ -214,44 +221,38 @@ class BackgroundSyncWorker(
         } catch (_: Throwable) {}
     }
 
-    private fun checkUpdateInBackground() {
-        try {
-            val conn = (URL(RELEASE_API_URL).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 7000
-                readTimeout = 7000
-                setRequestProperty("Accept", "application/vnd.github+json")
-                setRequestProperty("User-Agent", "Oscar-Android")
-            }
-            if (conn.responseCode != 200) return
-            val body = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
-            val json = JSONObject(body)
-            val tag = json.optString("tag_name", "").trim()
-            val remoteCode = tag.substringAfterLast('.').toLongOrNull() ?: return
-            val localCode = UpdateManager.getCurrentVersionCode(applicationContext)
+    private fun checkPlayStoreUpdateInBackground() {
+        val storeVersion = try {
+            UpdateManager.getAvailablePlayStoreVersion(applicationContext)
+        } catch (error: InterruptedException) {
+            Thread.currentThread().interrupt()
+            Log.w("OscarUpdates", "Play Store güncelleme denetimi kesildi.", error)
+            null
+        } ?: return
 
-            if (remoteCode <= localCode) return
-            val lastNotifiedVer = syncPrefs().getLong("last_notified_ver_code", -1L)
-            if (lastNotifiedVer == remoteCode) return
+        if (storeVersion.toLong() <= UpdateManager.getCurrentVersionCode(applicationContext)) return
+        val lastNotifiedVersion = syncPrefs().getInt("last_notified_play_version", -1)
+        if (lastNotifiedVersion == storeVersion) return
 
-            val verLabel = tag.ifEmpty { "v1.0.$remoteCode" }
-            val posted = showHeadsUpNotification(
-                notifId = NOTIF_ID_UPDATE,
-                title = "🚀 Yeni Güncelleme Hazır ($verLabel)",
-                shortText = "Uygulamayı doğrudan güncellemek için dokunun.",
-                expandedText = "Oscar $verLabel sürümü yayınlandı. Verileriniz ve lisansınız korunarak Google Play Store'dan güncellemek için dokunun."
-            )
-            if (posted) {
-                syncPrefs().edit().putLong("last_notified_ver_code", remoteCode).apply()
-            }
-        } catch (_: Throwable) {}
+        val posted = showNotification(
+            notifId = NOTIF_ID_PLAY_UPDATE,
+            title = "Oscar güncellemesi",
+            shortText = "Yeni bir sürüm Google Play'de kullanılabilir.",
+            expandedText = "Oscar güncellemesini Google Play Store üzerinden yükleyebilirsiniz.",
+            channelId = UPDATE_CHANNEL_ID
+        )
+        if (posted) {
+            syncPrefs().edit().putInt("last_notified_play_version", storeVersion).apply()
+        }
     }
 
     @SuppressLint("MissingPermission")
-    private fun showHeadsUpNotification(
+    private fun showNotification(
         notifId: Int,
         title: String,
         shortText: String,
-        expandedText: String
+        expandedText: String,
+        channelId: String = CHANNEL_ID
     ): Boolean {
         if (!canPostNotifications(applicationContext)) return false
 
@@ -270,15 +271,14 @@ class BackgroundSyncWorker(
         }
         val pendingIntent = PendingIntent.getActivity(applicationContext, notifId, launchIntent, piFlags)
 
-        val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
+        val notification = NotificationCompat.Builder(applicationContext, channelId)
             .setSmallIcon(R.drawable.ic_launcher_oscar)
             .setContentTitle(title)
             .setContentText(shortText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(expandedText))
-            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .build()

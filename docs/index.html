@@ -49,33 +49,6 @@
     h1 { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 6px; }
     .sub { color: var(--muted); font-size: 14px; margin-bottom: 18px; }
 
-    .btn-row { display: flex; flex-direction: column; gap: 10px; max-width: 440px; margin: 0 auto; }
-    .btn {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      text-decoration: none;
-      font-weight: 700;
-      font-size: 15px;
-      padding: 15px 18px;
-      border-radius: 14px;
-      transition: transform 0.12s ease, box-shadow 0.12s ease;
-    }
-    .btn:active { transform: translateY(2px); }
-    .btn-primary {
-      background: linear-gradient(180deg, #0ea5e9 0%, #0284c7 100%);
-      color: #ffffff;
-      box-shadow: 0 5px 0 #0369a1, 0 10px 20px rgba(2, 132, 199, 0.25);
-    }
-    .btn-secondary {
-      background: #f8fafc;
-      color: var(--text);
-      border: 1px solid #cbd5e1;
-      box-shadow: 0 3px 0 #cbd5e1;
-      font-size: 14px;
-      padding: 12px 16px;
-    }
     .meta { margin-top: 14px; font-size: 12px; color: var(--muted); }
 
     .notice {
@@ -131,20 +104,14 @@
     </div>
 
     <div class="hero">
-      <div id="verBadge" class="badge">Son Sürüm Yükleniyor…</div>
+      <div class="badge">Google Play kapalı test</div>
       <h1>Oscar</h1>
       <p class="sub">Android Auto için Canlı TV, Afişli Sinema, Radyo ve 20+ Platform Kokpiti</p>
-
-      <div class="btn-row">
-        <a id="btnDirekt" class="btn btn-secondary" href="#">
-          📦 Oscar APK İndir
-        </a>
-      </div>
-      <div id="releaseMeta" class="meta">GitHub üzerinden güncel sürüm kontrol ediliyor…</div>
+      <p class="meta">Oscar yalnızca Google Play kapalı test kanalından yüklenir ve güncellenir.</p>
     </div>
 
     <div id="changelogCard" class="card" style="display:none;">
-      <h2>✨ Bu Sürümdeki Yenilikler</h2>
+      <h2>📢 Duyuru ayrıntıları</h2>
       <ul id="changelogList" class="changelog"></ul>
     </div>
 
@@ -172,41 +139,6 @@
 
   <script>
     (function () {
-      var fallbackOwner = "oscar1907-fb";
-      var fallbackRepo = "OscarMedya-Yayin";
-      var host = window.location.hostname || "";
-      var pathParts = (window.location.pathname || "").split("/").filter(Boolean);
-      var owner = host.endsWith(".github.io") ? host.replace(".github.io", "") : fallbackOwner;
-      var repo = (host.endsWith(".github.io") && pathParts.length > 0) ? pathParts[0] : fallbackRepo;
-
-      var baseDl = "https://github.com/" + owner + "/" + repo + "/releases/latest/download/";
-      document.getElementById("btnDirekt").href = baseDl + "Oscar.apk";
-
-      fetch("https://api.github.com/repos/" + owner + "/" + repo + "/releases/latest")
-        .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (rel) {
-          if (!rel) {
-            document.getElementById("verBadge").textContent = "Güncel Sürüm Hazır";
-            document.getElementById("releaseMeta").textContent = "Doğrudan indirme bağlantıları aktif.";
-            return;
-          }
-          document.getElementById("verBadge").textContent = "Güncel Sürüm: " + (rel.tag_name || "Son Sürüm");
-          var dt = rel.published_at ? new Date(rel.published_at).toLocaleString("tr-TR") : "";
-          var sizes = [];
-          if (rel.assets) {
-            rel.assets.forEach(function (a) {
-              var mb = (a.size / (1024 * 1024)).toFixed(1) + " MB";
-              sizes.push(a.name + " (" + mb + ")");
-              if (a.name === "Oscar.apk") document.getElementById("btnDirekt").href = a.browser_download_url;
-            });
-          }
-          document.getElementById("releaseMeta").textContent = (dt ? "Yayın: " + dt + " • " : "") + sizes.join(" | ");
-        })
-        .catch(function () {
-          document.getElementById("verBadge").textContent = "Güncel Sürüm Hazır";
-          document.getElementById("releaseMeta").textContent = "Doğrudan indirme bağlantıları aktif.";
-        });
-
       fetch("duyuru.json?t=" + Date.now())
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (d) {

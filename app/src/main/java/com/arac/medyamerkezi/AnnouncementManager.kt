@@ -82,7 +82,7 @@ object AnnouncementManager {
                 val unread = hasUnread(context, ann.id)
                 onBadgeState?.invoke(unread)
                 if (manualOpen || (isPhoneDevice && unread)) {
-                    showCardDialog(context, ann, isPhoneDevice, onBadgeState)
+                    showCardDialog(context, ann, onBadgeState)
                 }
             }
         }.start()
@@ -119,7 +119,6 @@ object AnnouncementManager {
     private fun showCardDialog(
         context: Context,
         ann: Announcement,
-        isPhoneDevice: Boolean,
         onBadgeState: ((Boolean) -> Unit)?
     ) {
         val d = context.resources.displayMetrics.density
@@ -136,7 +135,7 @@ object AnnouncementManager {
         }
 
         val badge = TextView(context).apply {
-            text = "🔔 DUYURU & BİLDİRİM"
+            text = "DUYURU"
             textSize = 11f
             setTypeface(null, Typeface.BOLD)
             setTextColor(0xFF38BDF8.toInt())
