@@ -4,9 +4,12 @@ import android.app.Activity
 import android.content.Context
 import android.util.Log
 import android.widget.Toast
+import com.google.android.play.core.appupdate.AppUpdateManager
 import com.google.android.play.core.appupdate.AppUpdateManagerFactory
 import com.google.android.play.core.appupdate.AppUpdateOptions
+import com.google.android.play.core.install.InstallStateUpdatedListener
 import com.google.android.play.core.install.model.AppUpdateType
+import com.google.android.play.core.install.model.InstallStatus
 import com.google.android.play.core.install.model.UpdateAvailability
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -14,9 +17,11 @@ import java.util.concurrent.atomic.AtomicReference
 
 object UpdateManager {
 
-    private const val UPDATE_REQUEST_CODE = 8250
+    const val UPDATE_REQUEST_CODE = 8250
     private const val UPDATE_CHECK_TIMEOUT_SECONDS = 10L
     private var lastAutoPromptedVersion = -1
+    private var activeFlexibleManager: AppUpdateManager? = null
+    private var activeFlexibleListener: InstallStateUpdatedListener? = null
 
     @Suppress("DEPRECATION")
     fun getCurrentVersionCode(context: Context): Long = try {
@@ -32,6 +37,49 @@ object UpdateManager {
         "1.0"
     }
 
+    private fun clearFlexibleListener() {
+        val mgr = activeFlexibleManager
+        val listener = activeFlexibleListener
+        if (mgr != null && listener != null) {
+            try {
+                mgr.unregisterListener(listener)
+            } catch (_: Exception) {}
+        }
+        activeFlexibleManager = null
+        activeFlexibleListener = null
+    }
+
+    private fun registerFlexibleCompletionListener(context: Context, manager: AppUpdateManager) {
+        clearFlexibleListener()
+        val appContext = context.applicationContext
+        val listener = InstallStateUpdatedListener { state ->
+            when (state.installStatus()) {
+                InstallStatus.DOWNLOADED -> {
+                    clearFlexibleListener()
+                    Toast.makeText(
+                        appContext,
+                        "Güncelleme indirildi, yükleme tamamlanıyor...",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    try {
+                        manager.completeUpdate()
+                    } catch (error: Exception) {
+                        Log.w("OscarUpdates", "İndirilen güncelleme tamamlanamadı.", error)
+                    }
+                }
+                InstallStatus.INSTALLED,
+                InstallStatus.FAILED,
+                InstallStatus.CANCELED -> {
+                    clearFlexibleListener()
+                }
+                else -> {}
+            }
+        }
+        activeFlexibleManager = manager
+        activeFlexibleListener = listener
+        manager.registerListener(listener)
+    }
+
     fun checkForUpdate(context: Context, manualCheck: Boolean, isPhoneDevice: Boolean) {
         val manager = try {
             AppUpdateManagerFactory.create(context.applicationContext)
@@ -44,6 +92,20 @@ object UpdateManager {
         }
         manager.appUpdateInfo
             .addOnSuccessListener { info ->
+                if (info.installStatus() == InstallStatus.DOWNLOADED) {
+                    Toast.makeText(
+                        context.applicationContext,
+                        "İndirilen güncelleme yükleniyor...",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    try {
+                        manager.completeUpdate()
+                    } catch (error: Exception) {
+                        Log.w("OscarUpdates", "İndirilen güncelleme yüklenemedi.", error)
+                    }
+                    return@addOnSuccessListener
+                }
+
                 val updateInProgress =
                     info.updateAvailability() == UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS
                 val updateAvailable = info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE
@@ -86,6 +148,9 @@ object UpdateManager {
                     }
                 }
                 lastAutoPromptedVersion = versionCode
+                if (updateType == AppUpdateType.FLEXIBLE) {
+                    registerFlexibleCompletionListener(context, manager)
+                }
                 try {
                     val flowStarted = manager.startUpdateFlowForResult(
                         info,
@@ -94,12 +159,14 @@ object UpdateManager {
                         UPDATE_REQUEST_CODE
                     )
                     if (!flowStarted) {
+                        clearFlexibleListener()
                         Log.w("OscarUpdates", "Google Play güncelleme akışı başlatılamadı.")
                         if (manualCheck) {
                             Toast.makeText(context, "Google Play güncellemesi başlatılamadı.", Toast.LENGTH_LONG).show()
                         }
                     }
                 } catch (error: Exception) {
+                    clearFlexibleListener()
                     Log.w("OscarUpdates", "Google Play uygulama güncelleme akışı başlatılamadı.", error)
                     if (manualCheck) {
                         Toast.makeText(context, "Google Play güncellemesi başlatılamadı.", Toast.LENGTH_LONG).show()
