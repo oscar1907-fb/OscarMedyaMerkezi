@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Color
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
@@ -39,16 +40,23 @@ class PhoneMainActivity : AppCompatActivity() {
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        @Suppress("DEPRECATION")
+        window.statusBarColor = Color.TRANSPARENT
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
 
         setContentView(R.layout.layout_tvbox_kokpit)
         hideSystemBars()
+        window.decorView.post { hideSystemBars() }
+        window.decorView.postDelayed({ hideSystemBars() }, 350L)
 
         findViewById<View>(R.id.rootKokpitFrame)?.let { root ->
             ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
-                val safe = insets.getInsets(
-                    WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-                )
-                view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+                val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
+                view.setPadding(cutout.left, cutout.top, cutout.right, cutout.bottom)
                 insets
             }
             ViewCompat.requestApplyInsets(root)
@@ -93,7 +101,10 @@ class PhoneMainActivity : AppCompatActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) hideSystemBars()
+        if (hasFocus) {
+            hideSystemBars()
+            window.decorView.post { hideSystemBars() }
+        }
     }
 
     override fun onPause() {
@@ -104,6 +115,7 @@ class PhoneMainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         hideSystemBars()
+        window.decorView.post { hideSystemBars() }
         controller?.resumeMediaAfterSurfaceRestored()
     }
 
@@ -129,6 +141,7 @@ class PhoneMainActivity : AppCompatActivity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         hideSystemBars()
+        window.decorView.post { hideSystemBars() }
         findViewById<View>(R.id.rootKokpitFrame)?.let { ViewCompat.requestApplyInsets(it) }
         controller?.onOrientationChanged()
     }
