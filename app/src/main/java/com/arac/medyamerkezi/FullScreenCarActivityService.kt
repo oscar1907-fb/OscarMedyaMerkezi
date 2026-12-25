@@ -3,7 +3,9 @@ package com.arac.medyamerkezi
 import android.app.Presentation
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.graphics.Color
+import android.graphics.PointF
 import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
 import android.hardware.display.DisplayManager
@@ -20,7 +22,11 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
+import android.webkit.WebView
+import android.widget.AbsListView
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.ScrollView
 import androidx.car.app.AppManager
 import androidx.car.app.CarAppService
 import androidx.car.app.CarContext
@@ -38,10 +44,19 @@ import androidx.car.app.validation.HostValidator
 import androidx.core.graphics.drawable.IconCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
+import kotlin.math.abs
 
 class FullScreenCarActivityService : CarAppService() {
 
-    override fun createHostValidator(): HostValidator = HostValidator.ALLOW_ALL_HOSTS_VALIDATOR
+    override fun createHostValidator(): HostValidator {
+        return if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            HostValidator.ALLOW_ALL_HOSTS_VALIDATOR
+        } else {
+            HostValidator.Builder(applicationContext)
+                .addAllowedHosts(androidx.car.app.R.array.hosts_allowlist_sample)
+                .build()
+        }
+    }
 
     override fun onCreateSession(sessionInfo: SessionInfo): Session = object : Session() {
         override fun onCreateScreen(intent: Intent) = FullScreenScreen(carContext)
@@ -65,9 +80,6 @@ class FullScreenCarActivityService : CarAppService() {
         private var touchDownTime = 0L
         private var touchX = 0f
         private var touchY = 0f
-        private var hasLastTouch = false
-        private var lastTouchX = 0f
-        private var lastTouchY = 0f
         private var dragStartTime = 0L
         private var lastScaleTap = 0L
 
@@ -96,11 +108,16 @@ class FullScreenCarActivityService : CarAppService() {
             val homeAction = Action.Builder()
                 .setIcon(
                     CarIcon.Builder(
-                        IconCompat.createWithResource(getCarContext(), R.drawable.ic_auto_oscar)
+                        IconCompat.createWithResource(getCarContext(), R.drawable.ic_notification_oscar)
                     ).build()
                 )
                 .setOnClickListener {
-                    contentRoot?.findViewById<View>(R.id.btnGlobalHome)?.performClick()
+                    val currentController = controller
+                    if (currentController != null) {
+                        currentController.goHomeSafe()
+                    } else {
+                        contentRoot?.findViewById<View>(R.id.btnGlobalHome)?.performClick()
+                    }
                 }
                 .build()
 
@@ -241,11 +258,13 @@ class FullScreenCarActivityService : CarAppService() {
         private fun fitVisibleArea() {
             val frame = contentFrame ?: return
             val area = visibleArea ?: return
-            if (width <= 0 || height <= 0 || area.width() <= 0) return
+            if (width <= 0 || height <= 0 || area.width() <= 0 || area.height() <= 0) return
             val leftPad = area.left.coerceIn(0, width)
             val rightPad = (width - area.right).coerceIn(0, width)
-            if (leftPad + rightPad >= width) return
-            frame.setPadding(leftPad, 0, rightPad, 0)
+            val topPad = area.top.coerceIn(0, height)
+            val bottomPad = (height - area.bottom).coerceIn(0, height)
+            if (leftPad + rightPad >= width || topPad + bottomPad >= height) return
+            frame.setPadding(leftPad, topPad, rightPad, bottomPad)
             frame.requestLayout()
         }
 
@@ -264,9 +283,6 @@ class FullScreenCarActivityService : CarAppService() {
             endDrag()
             touchX = x
             touchY = y
-            lastTouchX = x
-            lastTouchY = y
-            hasLastTouch = true
             touchDownTime = SystemClock.uptimeMillis()
             tapping = true
             dispatchTouch(MotionEvent.ACTION_DOWN, touchX, touchY, touchDownTime)
@@ -280,32 +296,125 @@ class FullScreenCarActivityService : CarAppService() {
             dispatchTouch(MotionEvent.ACTION_UP, touchX, touchY, touchDownTime)
         }
 
+        private fun findBestScrollableView(root: View): View? {
+            if (!root.isShown || root.visibility != View.VISIBLE || root.width <= 40 || root.height <= 40) {
+                return null
+            }
+            var bestView: View? = null
+            var bestScore = -1L
+
+            fun walk(view: View) {
+                if (!view.isShown || view.visibility != View.VISIBLE || view.width <= 40 || view.height <= 40) {
+                    return
+                }
+                val isScrollable = view is WebView ||
+                    view is AbsListView ||
+                    view is ScrollView ||
+                    view is HorizontalScrollView
+                if (isScrollable) {
+                    val area = view.width.toLong() * view.height.toLong()
+                    val priorityBoost = if (view is WebView) 2L else 1L
+                    val score = area * priorityBoost
+                    if (score > bestScore) {
+                        bestScore = score
+                        bestView = view
+                    }
+                }
+                if (view is ViewGroup && view !is WebView) {
+                    for (i in 0 until view.childCount) {
+                        walk(view.getChildAt(i))
+                    }
+                }
+            }
+
+            walk(root)
+            return bestView
+        }
+
+        private fun findScrollAnchor(): PointF {
+            val frame = contentFrame
+            val padLeft = frame?.paddingLeft ?: 0
+            val padTop = frame?.paddingTop ?: 0
+
+            controller?.getFilmScrollAnchor()?.let { anchor ->
+                return PointF(anchor.x + padLeft, anchor.y + padTop)
+            }
+
+            val root = contentRoot
+            val target = root?.let { findBestScrollableView(it) }
+            if (frame != null && target != null) {
+                val frameLoc = IntArray(2)
+                val targetLoc = IntArray(2)
+                frame.getLocationInWindow(frameLoc)
+                target.getLocationInWindow(targetLoc)
+                val cx = (targetLoc[0] - frameLoc[0]) + target.width / 2f
+                val cy = (targetLoc[1] - frameLoc[1]) + target.height / 2f
+                if (cx > 0f && cy > 0f && cx < width && cy < height) {
+                    return PointF(cx, cy)
+                }
+            }
+
+            val area = visibleArea
+            return if (area != null && area.width() > 0 && area.height() > 0) {
+                PointF(area.exactCenterX(), area.exactCenterY())
+            } else {
+                PointF(width / 2f, height / 2f)
+            }
+        }
+
         override fun onScroll(dx: Float, dy: Float) {
             finishTap()
             handler.removeCallbacks(dragEnd)
+            val safeMinX = 24f.coerceAtMost((width / 4f).coerceAtLeast(0f))
+            val safeMaxX = (width - 25f).coerceAtLeast(safeMinX)
+            val safeMinY = 24f.coerceAtMost((height / 4f).coerceAtLeast(0f))
+            val safeMaxY = (height - 25f).coerceAtLeast(safeMinY)
+
             if (!dragging) {
                 dragging = true
-                val scrollAnchor = controller?.getFilmScrollAnchor()
-                val frame = contentFrame
-                touchX = scrollAnchor?.x?.plus(frame?.paddingLeft ?: 0)
-                    ?: if (hasLastTouch) lastTouchX else width / 2f
-                touchY = scrollAnchor?.y?.plus(frame?.paddingTop ?: 0)
-                    ?: if (hasLastTouch) lastTouchY else height / 2f
+                val anchor = findScrollAnchor()
+                touchX = anchor.x.coerceIn(safeMinX, safeMaxX)
+                touchY = anchor.y.coerceIn(safeMinY, safeMaxY)
                 dragStartTime = SystemClock.uptimeMillis()
                 dispatchTouch(MotionEvent.ACTION_DOWN, touchX, touchY, dragStartTime)
             }
-            touchX = (touchX - dx).coerceIn(0f, (width - 1).coerceAtLeast(0).toFloat())
-            touchY = (touchY - dy).coerceIn(0f, (height - 1).coerceAtLeast(0).toFloat())
-            lastTouchX = touchX
-            lastTouchY = touchY
-            hasLastTouch = true
+
+            val nextX = touchX - dx
+            val nextY = touchY - dy
+            if (nextX < safeMinX || nextX > safeMaxX || nextY < safeMinY || nextY > safeMaxY) {
+                // Kenara dayanıldığında sürüklemeyi kesintisiz sürdürmek için merkeze yeniden çapa at.
+                dispatchTouch(MotionEvent.ACTION_UP, touchX, touchY, dragStartTime)
+                val anchor = findScrollAnchor()
+                touchX = anchor.x.coerceIn(safeMinX, safeMaxX)
+                touchY = anchor.y.coerceIn(safeMinY, safeMaxY)
+                dragStartTime = SystemClock.uptimeMillis()
+                dispatchTouch(MotionEvent.ACTION_DOWN, touchX, touchY, dragStartTime)
+                touchX = (touchX - dx).coerceIn(safeMinX, safeMaxX)
+                touchY = (touchY - dy).coerceIn(safeMinY, safeMaxY)
+            } else {
+                touchX = nextX
+                touchY = nextY
+            }
+
             dispatchTouch(MotionEvent.ACTION_MOVE, touchX, touchY, dragStartTime)
-            handler.postDelayed(dragEnd, 250)
+            handler.postDelayed(dragEnd, 220)
         }
 
         override fun onFling(vx: Float, vy: Float) {
             endDrag()
-            controller?.flingFilmGrid(vx, vy)
+            if (controller?.getFilmScrollAnchor() != null) {
+                controller?.flingFilmGrid(vx, vy)
+                return
+            }
+            val target = contentRoot?.let { findBestScrollableView(it) } ?: return
+            val clampedVx = (-vx).toInt().coerceIn(-4000, 4000)
+            val clampedVy = (-vy).toInt().coerceIn(-4000, 4000)
+            when (target) {
+                is WebView -> target.flingScroll(clampedVx, clampedVy)
+                is ScrollView -> if (abs(vy) >= abs(vx)) target.fling(clampedVy)
+                is AbsListView -> if (abs(vy) >= abs(vx)) target.fling(clampedVy)
+                is HorizontalScrollView -> if (abs(vx) > abs(vy)) target.fling(clampedVx)
+            }
         }
 
         override fun onScale(x: Float, y: Float, factor: Float) {
