@@ -3,7 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val playStoreVersionCode = 45
+val ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+val playStoreVersionCode = System.getenv("OSCAR_VERSION_CODE")?.toIntOrNull()
+    ?: ciRunNumber?.let { (it - 36).coerceAtLeast(46) }
+    ?: 46
 
 android {
     namespace = "com.arac.medyamerkezi"
@@ -63,6 +66,7 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")
+    implementation("androidx.webkit:webkit:1.11.0")
     implementation("androidx.car.app:app:1.4.0")
     implementation("androidx.car.app:app-projected:1.4.0")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
