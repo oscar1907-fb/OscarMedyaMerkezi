@@ -34,7 +34,7 @@ class LicenseManager(private val context: Context) {
         private const val TRIAL_DURATION_MS = 24L * 60L * 60L * 1000L // 24 Saat
         private const val CLOUD_RECHECK_INTERVAL_MS = 30_000L
         private const val CLOUD_RETRY_INTERVAL_MS = 30_000L
-        private const val LICENSE_OFFLINE_GRACE_MS = 5L * 60L * 1000L
+        private const val LICENSE_OFFLINE_GRACE_MS = 24L * 60L * 60L * 1000L // 24 Saat (Tünel/otopark koruması)
         private const val LICENSE_REVALIDATION_WAIT_MS = 15L * 1000L
 
         const val DEFAULT_REMOTE_CONFIG_URL =
@@ -81,6 +81,8 @@ class LicenseManager(private val context: Context) {
         val isUnlimited: Boolean = false
     )
 
+    private val mainHandler = Handler(Looper.getMainLooper())
+
     private fun globalPrefs(): SharedPreferences =
         context.getSharedPreferences("Oscar_SecureGlobal", Context.MODE_PRIVATE)
 
@@ -100,7 +102,7 @@ class LicenseManager(private val context: Context) {
     }
 
     private fun showUiToast(msg: String) {
-        Handler(Looper.getMainLooper()).post {
+        mainHandler.post {
             try {
                 Toast.makeText(context.applicationContext, msg, Toast.LENGTH_LONG).show()
             } catch (_: Exception) {}
@@ -179,12 +181,12 @@ class LicenseManager(private val context: Context) {
         }
         if (currentVersion > 0L) prefs.edit().putLong("telemetry_version_code", currentVersion).apply()
         if (event != null) sendTelemetry(event, getLoggedInEmail())
-        getLoggedInEmail()?.let(::reportOpenTelemetryIfDue)
+        reportOpenTelemetryIfDue(getLoggedInEmail().orEmpty())
     }
 
     private fun reportOpenTelemetryIfDue(email: String) {
         val prefs = globalPrefs()
-        val today = java.util.concurrent.TimeUnit.MILLISECONDS.toDays(System.currentTimeMillis())
+        val today = TimeUnit.MILLISECONDS.toDays(System.currentTimeMillis())
         if (prefs.getLong("telemetry_open_day", -1L) == today) return
         prefs.edit().putLong("telemetry_open_day", today).apply()
         sendTelemetry("OPEN", email)
@@ -449,6 +451,14 @@ class LicenseManager(private val context: Context) {
     private fun postToServerSync(payload: JSONObject, timeoutSec: Long = 12L): JSONObject? {
         val apiUrl = getLicenseApiUrl()
         if (apiUrl.isEmpty()) return null
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            return try {
+                val body = httpPostJsonFollowRedirects(apiUrl, payload)
+                if (!body.isNullOrBlank()) JSONObject(body) else null
+            } catch (_: Exception) {
+                null
+            }
+        }
         var result: JSONObject? = null
         val latch = CountDownLatch(1)
         Thread {
@@ -783,7 +793,9 @@ class LicenseManager(private val context: Context) {
                     )
                     val verificationAge = now - lastVerified
                     val withinOfflineGrace =
-                        lastVerified > 0L && verificationAge in 0..LICENSE_OFFLINE_GRACE_MS
+                        !savedSigV2.isNullOrEmpty() &&
+                            lastVerified > 0L &&
+                            verificationAge in 0..LICENSE_OFFLINE_GRACE_MS
                     val checkStarted = activeLicenseCheckStartedElapsedMs
                     val withinRevalidationWait =
                         pendingActiveLicenseCheck == checkIdentity &&
@@ -849,6 +861,18 @@ class LicenseManager(private val context: Context) {
     // =========================================================
     // YÖNETİCİ İŞLEMLERİ (100% SUNUCU TARAFLI - ADMIN_SECRET GEREKTİRİR)
     // =========================================================
+    fun generateLicenseKeyAsync(
+        targetEmail: String,
+        planCode: String,
+        note: String,
+        onResult: (GeneratedLicense?) -> Unit
+    ) {
+        Thread {
+            val created = generateLicenseKey(targetEmail, planCode, note)
+            mainHandler.post { onResult(created) }
+        }.start()
+    }
+
     fun generateLicenseKey(targetEmail: String, planCode: String, note: String): GeneratedLicense? {
         if (!requireAdmin()) return null
         val adminSecret = getAdminSecret()
@@ -914,6 +938,17 @@ class LicenseManager(private val context: Context) {
     // =========================================================
     // LİSANS ETKİNLEŞTİRME (YALNIZCA SUNUCU ONAYLI)
     // =========================================================
+    fun activateLicenseAsync(
+        rawKey: String,
+        email: String,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        Thread {
+            val (ok, msg) = activateLicense(rawKey, email)
+            mainHandler.post { onResult(ok, msg) }
+        }.start()
+    }
+
     fun activateLicense(rawKey: String, email: String): Pair<Boolean, String> {
         if (context.packageName != "com.oscar.medya") {
             return Pair(false, "Uygulama kimliği doğrulanamadı.")
@@ -976,8 +1011,13 @@ class LicenseManager(private val context: Context) {
             if (reason == "REVOKED" || reason == "DELETED" ||
                 reason == "DEVICE_MISMATCH" || reason == "EXPIRED"
             ) {
+                val hadActiveKey = userPrefs(cleanMail)
+                    .getString("active_license_key", null)
+                    .equals(key, ignoreCase = true)
                 clearUserActiveLicense(cleanMail, key)
-                globalPrefs().edit().putBoolean("device_license_ever_activated", true).apply()
+                if (hadActiveKey) {
+                    globalPrefs().edit().putBoolean("device_license_ever_activated", true).apply()
+                }
             }
             val serverMsg = res.optString("message", "").trim()
             return Pair(false, serverMsg.ifEmpty { "Lisans anahtarı doğrulanamadı ($reason)." })
@@ -1041,6 +1081,13 @@ class LicenseManager(private val context: Context) {
         globalPrefs().edit().putString("admin_licenses_json", arr.toString()).apply()
     }
 
+    fun revokeLicenseAsync(key: String, onResult: (Boolean) -> Unit) {
+        Thread {
+            val ok = revokeLicense(key)
+            mainHandler.post { onResult(ok) }
+        }.start()
+    }
+
     fun revokeLicense(key: String): Boolean {
         if (!requireAdmin()) return false
         val adminSecret = getAdminSecret()
@@ -1068,6 +1115,13 @@ class LicenseManager(private val context: Context) {
         }
         addBlockedKey(cleanKey)
         return true
+    }
+
+    fun deleteLicenseAsync(key: String, onResult: (Boolean) -> Unit) {
+        Thread {
+            val ok = deleteLicense(key)
+            mainHandler.post { onResult(ok) }
+        }.start()
     }
 
     fun deleteLicense(key: String): Boolean {
