@@ -5,15 +5,21 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.KeyEvent
+import android.view.View
 import android.view.WindowManager
+import android.widget.Button
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -23,11 +29,12 @@ class PhoneMainActivity : AppCompatActivity() {
     private var controller: KokpitController? = null
     private val REQ_MEDIA_PERMS = 2001
     private val REQ_SCREEN_MIRROR = 2002
+    private var lastHomeBackPressMs = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Kenardan kenara tam ekran (çentik dahil)
+        // Kenardan kenara tam ekran (çentik güvenli alanı aşağıda uygulanır)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             window.attributes.layoutInDisplayCutoutMode =
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
@@ -36,8 +43,50 @@ class PhoneMainActivity : AppCompatActivity() {
         hideSystemBars()
 
         setContentView(R.layout.layout_tvbox_kokpit)
+
+        findViewById<View>(R.id.rootKokpitFrame)?.let { root ->
+            ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+                val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
+                view.setPadding(cutout.left, cutout.top, cutout.right, cutout.bottom)
+                insets
+            }
+        }
+
         controller = KokpitController(this, window.decorView.rootView)
         controller?.setup()
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                val authGate = findViewById<View>(R.id.panelAuthGate)
+                if (authGate != null && authGate.visibility == View.VISIBLE) {
+                    val switchBtn = findViewById<Button>(R.id.btnGateSwitchEmail)
+                    if (switchBtn != null && switchBtn.text?.toString()?.contains("Ayarlar", ignoreCase = true) == true) {
+                        switchBtn.performClick()
+                    } else {
+                        finish()
+                    }
+                    return
+                }
+
+                val workspace = findViewById<View>(R.id.panelWorkspace)
+                if (workspace != null && workspace.visibility == View.VISIBLE) {
+                    findViewById<View>(R.id.btnGlobalBack)?.performClick()
+                    return
+                }
+
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastHomeBackPressMs <= 2000L) {
+                    finish()
+                } else {
+                    lastHomeBackPressMs = now
+                    Toast.makeText(
+                        this@PhoneMainActivity,
+                        "Çıkmak için tekrar geri basın.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        })
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -125,8 +174,8 @@ class PhoneMainActivity : AppCompatActivity() {
             controller?.reloadGallery()
         }
         if (requestCode == 709 &&
-            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
-            grantResults.any { it == android.content.pm.PackageManager.PERMISSION_GRANTED }
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            grantResults.any { it == PackageManager.PERMISSION_GRANTED }
         ) {
             BackgroundSyncWorker.triggerImmediateCheck(this)
             controller?.refreshNotificationState()
