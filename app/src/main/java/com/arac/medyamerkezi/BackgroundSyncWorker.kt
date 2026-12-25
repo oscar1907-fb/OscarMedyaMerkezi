@@ -9,6 +9,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -44,10 +45,10 @@ class BackgroundSyncWorker(
         private const val NOTIF_ID_PLAY_UPDATE = 4102
         private const val OBSOLETE_CHANNEL_ID = "oscar_heads_up_v3"
 
-        private const val DUYURU_API_URL =
-            "https://api.github.com/repos/oscar1907-fb/OscarMedya-Yayin/contents/duyuru.json"
         private const val DUYURU_RAW_URL =
             "https://raw.githubusercontent.com/oscar1907-fb/OscarMedya-Yayin/main/duyuru.json"
+        private const val DUYURU_API_URL =
+            "https://api.github.com/repos/oscar1907-fb/OscarMedya-Yayin/contents/duyuru.json"
 
         fun canPostNotifications(context: Context): Boolean {
             if (Build.VERSION.SDK_INT >= 33 &&
@@ -107,12 +108,12 @@ class BackgroundSyncWorker(
                 val constraints = Constraints.Builder()
                     .setRequiredNetworkType(NetworkType.CONNECTED)
                     .build()
-                val periodic = PeriodicWorkRequestBuilder<BackgroundSyncWorker>(15, TimeUnit.MINUTES)
+                val periodic = PeriodicWorkRequestBuilder<BackgroundSyncWorker>(6, TimeUnit.HOURS)
                     .setConstraints(constraints)
                     .build()
                 WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
                     PERIODIC_WORK_NAME,
-                    ExistingPeriodicWorkPolicy.KEEP,
+                    ExistingPeriodicWorkPolicy.UPDATE,
                     periodic
                 )
             } catch (_: Throwable) {}
@@ -150,8 +151,24 @@ class BackgroundSyncWorker(
     }
 
     private fun fetchAnnouncementJson(): String? {
+        var rawConn: HttpURLConnection? = null
         try {
-            val apiConn = (URL(DUYURU_API_URL).openConnection() as HttpURLConnection).apply {
+            rawConn = (URL("$DUYURU_RAW_URL?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 7000
+                readTimeout = 7000
+                setRequestProperty("Cache-Control", "no-cache")
+            }
+            if (rawConn.responseCode == 200) {
+                return BufferedReader(InputStreamReader(rawConn.inputStream, Charsets.UTF_8)).use { it.readText() }
+            }
+        } catch (_: Throwable) {
+        } finally {
+            try { rawConn?.disconnect() } catch (_: Throwable) {}
+        }
+
+        var apiConn: HttpURLConnection? = null
+        return try {
+            apiConn = (URL(DUYURU_API_URL).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 7000
                 readTimeout = 7000
                 setRequestProperty("Accept", "application/vnd.github.raw+json")
@@ -159,21 +176,12 @@ class BackgroundSyncWorker(
                 setRequestProperty("Cache-Control", "no-cache")
             }
             if (apiConn.responseCode == 200) {
-                return BufferedReader(InputStreamReader(apiConn.inputStream, Charsets.UTF_8)).use { it.readText() }
-            }
-        } catch (_: Throwable) {}
-
-        return try {
-            val rawConn = (URL("$DUYURU_RAW_URL?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection).apply {
-                connectTimeout = 7000
-                readTimeout = 7000
-                setRequestProperty("Cache-Control", "no-cache")
-            }
-            if (rawConn.responseCode == 200) {
-                BufferedReader(InputStreamReader(rawConn.inputStream, Charsets.UTF_8)).use { it.readText() }
+                BufferedReader(InputStreamReader(apiConn.inputStream, Charsets.UTF_8)).use { it.readText() }
             } else null
         } catch (_: Throwable) {
             null
+        } finally {
+            try { apiConn?.disconnect() } catch (_: Throwable) {}
         }
     }
 
@@ -221,6 +229,19 @@ class BackgroundSyncWorker(
         } catch (_: Throwable) {}
     }
 
+    private fun buildPlayStoreIntent(): Intent? {
+        val pkg = applicationContext.packageName
+        val marketIntent = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg")).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (marketIntent.resolveActivity(applicationContext.packageManager) != null) {
+            return marketIntent
+        }
+        return applicationContext.packageManager.getLaunchIntentForPackage(pkg)?.apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+    }
+
     private fun checkPlayStoreUpdateInBackground() {
         val storeVersion = try {
             UpdateManager.getAvailablePlayStoreVersion(applicationContext)
@@ -239,7 +260,8 @@ class BackgroundSyncWorker(
             title = "Oscar güncellemesi",
             shortText = "Yeni bir sürüm Google Play'de kullanılabilir.",
             expandedText = "Oscar güncellemesini Google Play Store üzerinden yükleyebilirsiniz.",
-            channelId = UPDATE_CHANNEL_ID
+            channelId = UPDATE_CHANNEL_ID,
+            customIntent = buildPlayStoreIntent()
         )
         if (posted) {
             syncPrefs().edit().putInt("last_notified_play_version", storeVersion).apply()
@@ -252,13 +274,14 @@ class BackgroundSyncWorker(
         title: String,
         shortText: String,
         expandedText: String,
-        channelId: String = CHANNEL_ID
+        channelId: String = CHANNEL_ID,
+        customIntent: Intent? = null
     ): Boolean {
         if (!canPostNotifications(applicationContext)) return false
 
         ensureNotificationChannel(applicationContext)
 
-        val launchIntent = applicationContext.packageManager
+        val launchIntent = customIntent ?: applicationContext.packageManager
             .getLaunchIntentForPackage(applicationContext.packageName)
             ?.apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
