@@ -34,22 +34,24 @@ class PhoneMainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Kenardan kenara tam ekran (çentik güvenli alanı aşağıda uygulanır)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             window.attributes.layoutInDisplayCutoutMode =
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        hideSystemBars()
 
         setContentView(R.layout.layout_tvbox_kokpit)
+        hideSystemBars()
 
         findViewById<View>(R.id.rootKokpitFrame)?.let { root ->
             ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
-                val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
-                view.setPadding(cutout.left, cutout.top, cutout.right, cutout.bottom)
+                val safe = insets.getInsets(
+                    WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+                )
+                view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
                 insets
             }
+            ViewCompat.requestApplyInsets(root)
         }
 
         controller = KokpitController(this, window.decorView.rootView)
@@ -101,6 +103,7 @@ class PhoneMainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        hideSystemBars()
         controller?.resumeMediaAfterSurfaceRestored()
     }
 
@@ -125,6 +128,8 @@ class PhoneMainActivity : AppCompatActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        hideSystemBars()
+        findViewById<View>(R.id.rootKokpitFrame)?.let { ViewCompat.requestApplyInsets(it) }
         controller?.onOrientationChanged()
     }
 
