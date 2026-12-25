@@ -54,9 +54,22 @@
             </intent-filter>
         </activity>
 
-        <!-- 1. Simge: Android Auto bölünmüş / yarım ekran girişi ("Oscar") -->
+        <!-- Split-screen Android Auto entry -->
         <service
             android:name="com.arac.medyamerkezi.MyCarActivityService"
+            android:exported="true"
+            android:icon="@drawable/ic_auto_oscar"
+            android:label="@string/car_split_screen_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="com.google.android.gms.car.category.CATEGORY_PROJECTION" />
+                <category android:name="com.google.android.gms.car.category.CATEGORY_PROJECTION_OEM" />
+            </intent-filter>
+        </service>
+
+        <!-- 1. Görünen Simge: Projeksiyon girişi ("Oscar") -->
+        <service
+            android:name="com.arac.medyamerkezi.FullScreenProjectionCarActivityService"
             android:exported="true"
             android:icon="@drawable/ic_auto_oscar"
             android:label="@string/car_split_screen_name">
@@ -68,7 +81,7 @@
             </intent-filter>
         </service>
 
-        <!-- 2. Simge: AndroidX Car App Navigation yüzeyi üzerinden tam ekran mod ("Oscar Tam Ekran") -->
+        <!-- 2. Görünen Simge: AndroidX Car App Navigation yüzeyi ("Oscar Tam Ekran") -->
         <service
             android:name="com.arac.medyamerkezi.FullScreenCarActivityService"
             android:exported="true"
