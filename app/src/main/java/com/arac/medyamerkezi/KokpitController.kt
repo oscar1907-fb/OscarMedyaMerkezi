@@ -73,6 +73,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -1403,16 +1405,18 @@ class KokpitController(private val context: Context, private val rootView: View)
         webView.settings.useWideViewPort = true
         webView.settings.loadWithOverviewMode = true
         webView.settings.javaScriptCanOpenWindowsAutomatically = true
-        webView.settings.setSupportMultipleWindows(true)
         webView.settings.allowContentAccess = true
         webView.settings.allowFileAccess = true
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             webView.settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
         }
         mobileStreamingUserAgent = webView.settings.userAgentString
-            .replace("; wv", "")
-            .replace("Version/4.0 ", "")
+            .replace(Regex(";\\s*wv\\b"), "")
+            .replace(Regex("Version/\\d+\\.\\d+\\s*"), "")
         webView.settings.userAgentString = mobileStreamingUserAgent
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
+            WebSettingsCompat.setRequestedWithHeaderOriginAllowList(webView.settings, emptySet())
+        }
         createWebControlsBar()
 
         val cm = CookieManager.getInstance()
@@ -1474,39 +1478,6 @@ class KokpitController(private val context: Context, private val rootView: View)
             }
         }
         webView.webChromeClient = object : WebChromeClient() {
-            override fun onCreateWindow(
-                view: WebView?,
-                isDialog: Boolean,
-                isUserGesture: Boolean,
-                resultMsg: android.os.Message?
-            ): Boolean {
-                val result = resultMsg ?: return false
-                val popup = WebView(context)
-                popup.settings.javaScriptEnabled = true
-                popup.webViewClient = object : WebViewClient() {
-                    override fun shouldOverrideUrlLoading(
-                        view: WebView?,
-                        request: WebResourceRequest?
-                    ): Boolean {
-                        val url = request?.url?.toString() ?: return false
-                        webView.loadUrl(url)
-                        popup.post { popup.destroy() }
-                        return true
-                    }
-
-                    @Deprecated("Deprecated in Java")
-                    override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
-                        if (url.isNullOrBlank()) return false
-                        webView.loadUrl(url)
-                        popup.post { popup.destroy() }
-                        return true
-                    }
-                }
-                (result.obj as? WebView.WebViewTransport)?.webView = popup
-                result.sendToTarget()
-                return true
-            }
-
             override fun onGeolocationPermissionsShowPrompt(
                 origin: String?,
                 callback: GeolocationPermissions.Callback?
@@ -1840,13 +1811,9 @@ class KokpitController(private val context: Context, private val rootView: View)
     private fun setSystemBarsHidden(hidden: Boolean) {
         val activity = context as? Activity ?: return
         val controller = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
-        if (hidden) {
-            controller.hide(WindowInsetsCompat.Type.systemBars())
-            controller.systemBarsBehavior =
-                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        } else {
-            controller.show(WindowInsetsCompat.Type.systemBars())
-        }
+        controller.hide(WindowInsetsCompat.Type.systemBars())
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
     }
 
     private fun readSavedCred(prefs: SharedPreferences, appKey: String, field: String): String {
@@ -2813,12 +2780,8 @@ class KokpitController(private val context: Context, private val rootView: View)
         webView.stopLoading()
         webView.visibility = View.INVISIBLE
         lastWebMediaPlaying = null
-       if (nextUrl != null) {
-            if (nextUrl.contains("accounts.google.com", ignoreCase = true)) {
-                webView.loadUrl(nextUrl, mapOf("X-Requested-With" to ""))
-            } else {
-                webView.loadUrl(nextUrl)
-            }
+        if (nextUrl != null) {
+            webView.loadUrl(nextUrl)
         } else if (activeWebAppId.isNotEmpty()) {
             webView.evaluateJavascript(
                 "(function(){document.querySelectorAll('video,audio').forEach(function(m){m.pause();m.muted=true;});})()"
@@ -5911,15 +5874,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         appId: String = appKey,
         supportsCredentials: Boolean = appKey.isNotEmpty()
     ) {
-        webView.settings.userAgentString = when {
-            url.contains("accounts.google.com", ignoreCase = true) ->
-                "Mozilla/5.0 (Android 13; Mobile; rv:131.0) Gecko/131.0 Firefox/131.0"
-            appId == "chrome" ->
-                mobileStreamingUserAgent
-                    .replace(Regex("\\(Linux; Android [^)]*\\)"), "(X11; Linux x86_64)")
-                    .replace(" Mobile ", " ")
-            else -> mobileStreamingUserAgent
-        }
+        webView.settings.userAgentString = mobileStreamingUserAgent
         stopAllBackgroundMedia(nextWebUrl = url)
         activeWebAppKey = appKey
         activeWebAppId = appId
