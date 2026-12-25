@@ -39,6 +39,15 @@ jobs:
       - name: Kodları Çek
         uses: actions/checkout@v4
 
+      - name: Otomatik sürüm numarasını hesapla
+        run: |
+          version_code=$(( GITHUB_RUN_NUMBER - 36 ))
+          if [ "$version_code" -lt 46 ]; then
+            version_code=46
+          fi
+          echo "OSCAR_VERSION_CODE=$version_code" >> "$GITHUB_ENV"
+          echo "Derlenen sürüm: v1.0.$version_code (versionCode=$version_code, run=#$GITHUB_RUN_NUMBER)"
+
       - name: Java 17 Kur
         uses: actions/setup-java@v4
         with:
@@ -143,7 +152,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
-          name: Oscar v1.0.${{ github.run_number }}
+          name: Oscar v1.0.${{ env.OSCAR_VERSION_CODE }} (Build #${{ github.run_number }})
           make_latest: true
           repository: oscar1907-fb/OscarMedya-Yayin
           token: ${{ secrets.PUBLIC_RELEASE_TOKEN }}
