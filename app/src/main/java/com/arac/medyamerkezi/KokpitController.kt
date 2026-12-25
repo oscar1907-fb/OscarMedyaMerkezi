@@ -2813,8 +2813,13 @@ class KokpitController(private val context: Context, private val rootView: View)
         webView.stopLoading()
         webView.visibility = View.INVISIBLE
         lastWebMediaPlaying = null
-        if (nextUrl != null) {
-            webView.loadUrl(nextUrl)
+       if (nextUrl != null) {
+            if (nextUrl.contains("accounts.google.com", ignoreCase = true)) {
+                webView.loadUrl(nextUrl, mapOf("X-Requested-With" to ""))
+            } else {
+                webView.loadUrl(nextUrl)
+            }
+        }
         } else if (activeWebAppId.isNotEmpty()) {
             webView.evaluateJavascript(
                 "(function(){document.querySelectorAll('video,audio').forEach(function(m){m.pause();m.muted=true;});})()"
@@ -5907,8 +5912,11 @@ class KokpitController(private val context: Context, private val rootView: View)
         appId: String = appKey,
         supportsCredentials: Boolean = appKey.isNotEmpty()
     ) {
-        webView.settings.userAgentString = if (appId == "chrome") {
+        webView.settings.userAgentString = if (url.contains("accounts.google.com", ignoreCase = true)) {
+            "Mozilla/5.0 (Android 13; Mobile; rv:131.0) Gecko/131.0 Firefox/131.0"
+        } else {
             mobileStreamingUserAgent
+        }
                 .replace(Regex("\\(Linux; Android [^)]*\\)"), "(X11; Linux x86_64)")
                 .replace(" Mobile ", " ")
         } else {
