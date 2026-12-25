@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val playStoreVersionCode = 40
+val playStoreVersionCode = 41
 
 android {
     namespace = "com.arac.medyamerkezi"
