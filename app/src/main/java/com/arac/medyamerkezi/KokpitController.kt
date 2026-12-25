@@ -5854,7 +5854,13 @@ class KokpitController(private val context: Context, private val rootView: View)
             }
         }
     }
-
+private fun playGalleryStep(step: Int) {
+    if (galleryFiles.isEmpty()) return
+    val currentIndex = galleryFiles.indexOfFirst { it.uri == currentGalleryItem?.uri }
+    val nextIndex = if (currentIndex < 0) 0 else (currentIndex + step + galleryFiles.size) % galleryFiles.size
+    playGalleryItem(galleryFiles[nextIndex])
+    listGalleryItems.setSelection(nextIndex)
+}
     private fun playGalleryItem(item: MediaFileItem) {
         currentGalleryItem = item
         applyGalleryResizeMode(item)
