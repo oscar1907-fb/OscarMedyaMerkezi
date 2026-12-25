@@ -1372,6 +1372,7 @@ class KokpitController(private val context: Context, private val rootView: View)
             licenseManager.getLoggedInEmail()?.let { editLicenseEmail.setText(it) }
         }
     }
+
     // =========================================================
     // WEBVIEW, GPS KADRAN İZNİ, MAÇKOLİK DÜZELTMESİ & TAM EKRAN
     // =========================================================
@@ -1745,6 +1746,7 @@ class KokpitController(private val context: Context, private val rootView: View)
             alpha = 0f
             visibility = View.GONE
         }
+        webControlsHandle?.visibility = View.GONE
     }
 
     private fun injectMackolikFix() {
@@ -1888,16 +1890,16 @@ class KokpitController(private val context: Context, private val rootView: View)
             content = box,
             actions = listOf(
                 "Kaydet ve Doldur" to {
-                prefs.edit()
-                    .putString("cred_${appKey}_user", etUser.text.toString().trim())
-                    .putString("cred_${appKey}_pass", etPass.text.toString())
-                    .apply()
-                scheduleAutoFillCredentials(appKey)
-                Toast.makeText(context, "$label bilgileri profilinize kaydedildi.", Toast.LENGTH_SHORT).show()
+                    prefs.edit()
+                        .putString("cred_${appKey}_user", etUser.text.toString().trim())
+                        .putString("cred_${appKey}_pass", etPass.text.toString())
+                        .apply()
+                    scheduleAutoFillCredentials(appKey)
+                    Toast.makeText(context, "$label bilgileri profilinize kaydedildi.", Toast.LENGTH_SHORT).show()
                 },
                 "Bilgileri Sil" to {
-                prefs.edit().remove("cred_${appKey}_user").remove("cred_${appKey}_pass").apply()
-                Toast.makeText(context, "$label kayıtlı bilgileri silindi.", Toast.LENGTH_SHORT).show()
+                    prefs.edit().remove("cred_${appKey}_user").remove("cred_${appKey}_pass").apply()
+                    Toast.makeText(context, "$label kayıtlı bilgileri silindi.", Toast.LENGTH_SHORT).show()
                 },
                 "İptal" to {}
             )
@@ -2538,13 +2540,13 @@ class KokpitController(private val context: Context, private val rootView: View)
                     "Bu cihazda hemen kullanılır. Tüm kullanıcılara dağıtmak için güvenli yayın panelinde bağlantıyı yayınlayın.",
                     actions = listOf(
                         "Yayın panelini aç" to {
-                        openWeb(
-                            "https://oscar1907-fb.github.io/OscarMedya-Yayin/kokpit-admin.html?url=${Uri.encode(url)}",
-                            showBar = true,
-                            appKey = "",
-                            appId = "kokpit",
-                            supportsCredentials = false
-                        )
+                            openWeb(
+                                "https://oscar1907-fb.github.io/OscarMedya-Yayin/kokpit-admin.html?url=${Uri.encode(url)}",
+                                showBar = true,
+                                appKey = "",
+                                appId = "kokpit",
+                                supportsCredentials = false
+                            )
                         },
                         "Kapat" to {}
                     )
@@ -2662,7 +2664,6 @@ class KokpitController(private val context: Context, private val rootView: View)
         } catch (_: Throwable) { false }
         txtHealthBattery.text = if (batteryFree) "✅ Pil Ayarı: Kısıtlama Yok (Arka plan serbest)" else "⚠ Pil Ayarı: Optimize Ediliyor (Kısıtsız önerilir)"
         txtHealthBattery.setTextColor(if (batteryFree) 0xFF10B981.toInt() else 0xFFF59E0B.toInt())
-
     }
 
     private fun openAppNotificationSettings() {
@@ -4679,6 +4680,7 @@ class KokpitController(private val context: Context, private val rootView: View)
         txtRadioTopName.text = st.name
         txtRadioNowName.text = st.name
         txtRadioNowGroup.text = st.group
+        txtRadioNowGroup.visibility = View.VISIBLE
         txtRadioStatus.text = "⏳ BAĞLANIYOR..."
         btnRadioPlayPause.text = "⏸"
         updateRadioFavButton()
@@ -4747,9 +4749,7 @@ class KokpitController(private val context: Context, private val rootView: View)
                 }
             } else txtMirrorStatus.text = "📲 Telefondan 'Yansıtmayı Başlat'a dokunun"
         }
-    }
-
-    // =========================================================
+    }// =========================================================
     // PRO CANLI TV (M3U) & IPTV OYNATICI (XTREAM) — TAMAMEN AYRI
     // =========================================================
     private fun cycleQualityMode() {
@@ -4808,7 +4808,7 @@ class KokpitController(private val context: Context, private val rootView: View)
     private fun hideFullscreenHud() {
         mainHandler.removeCallbacks(hideHudRunnable)
         tvFullscreenHud.visibility = View.GONE
-        btnExitFullscreen.visibility = if (isFullscreen) View.VISIBLE else View.GONE
+        btnExitFullscreen.visibility = View.GONE
         btnTvHomeFullscreen.visibility = View.GONE
     }
 
@@ -5638,9 +5638,9 @@ class KokpitController(private val context: Context, private val rootView: View)
             ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
         }
         if (missingPermission && phoneActivity != null) {
-                txtGalleryCount.text = "Galeri izni bekleniyor…"
-                phoneActivity.requestMediaPermissions()
-                return
+            txtGalleryCount.text = "Galeri izni bekleniyor…"
+            phoneActivity.requestMediaPermissions()
+            return
         }
         if (missingPermission && !isPhoneDevice) {
             txtGalleryCount.text = "Galeri iznini önce telefondaki uygulamadan verin."
@@ -5854,13 +5854,19 @@ class KokpitController(private val context: Context, private val rootView: View)
             }
         }
     }
-private fun playGalleryStep(step: Int) {
-    if (galleryFiles.isEmpty()) return
-    val currentIndex = galleryFiles.indexOfFirst { it.uri == currentGalleryItem?.uri }
-    val nextIndex = if (currentIndex < 0) 0 else (currentIndex + step + galleryFiles.size) % galleryFiles.size
-    playGalleryItem(galleryFiles[nextIndex])
-    listGalleryItems.setSelection(nextIndex)
-}
+
+    private fun playGalleryStep(step: Int) {
+        if (galleryFiles.isEmpty()) return
+        val currentIndex = galleryFiles.indexOfFirst { it.uri == currentGalleryItem?.uri }
+        val nextIndex = if (currentIndex < 0) {
+            if (step > 0) 0 else galleryFiles.lastIndex
+        } else {
+            (currentIndex + step + galleryFiles.size) % galleryFiles.size
+        }
+        playGalleryItem(galleryFiles[nextIndex])
+        listGalleryItems.setSelection(nextIndex)
+    }
+
     private fun playGalleryItem(item: MediaFileItem) {
         currentGalleryItem = item
         applyGalleryResizeMode(item)
@@ -5879,17 +5885,6 @@ private fun playGalleryStep(step: Int) {
                         currentGalleryItem?.let {
                             carMediaSession?.updatePlayback(isPlaying, it.title, "Galeri")
                         }
-                    }
-
-                    private fun playGalleryStep(step: Int) {
-                        if (galleryFiles.isEmpty()) return
-                        val currentIndex = galleryFiles.indexOfFirst { it.uri == currentGalleryItem?.uri }
-                        val nextIndex = if (currentIndex < 0) {
-                            if (step > 0) 0 else galleryFiles.lastIndex
-                        } else {
-                            (currentIndex + step + galleryFiles.size) % galleryFiles.size
-                        }
-                        playGalleryItem(galleryFiles[nextIndex])
                     }
                 })
             }
@@ -6173,18 +6168,17 @@ private fun playGalleryStep(step: Int) {
                         "Evet, İptal Et",
                         {
                             this@apply.isEnabled = false
-                            licenseManager.revokeLicenseAsync(item.key) { success, message ->
+                            licenseManager.revokeLicenseAsync(item.key) { success ->
                                 mainHandler.post {
                                     this@apply.isEnabled = true
-                                    Toast.makeText(
-                                        context,
-                                        message.ifBlank {
-                                            if (success) "Lisans iptal edildi ve kara listeye alındı."
-                                            else "Lisans iptal edilemedi."
-                                        },
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                    if (success) renderAdminKeys()
+                                    if (success) {
+                                        renderAdminKeys()
+                                        Toast.makeText(
+                                            context,
+                                            "Lisans iptal edildi ve kara listeye alındı.",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
                                 }
                             }
                         },
@@ -6205,18 +6199,17 @@ private fun playGalleryStep(step: Int) {
                         "Evet, Sil",
                         {
                             this@apply.isEnabled = false
-                            licenseManager.deleteLicenseAsync(item.key) { success, message ->
+                            licenseManager.deleteLicenseAsync(item.key) { success ->
                                 mainHandler.post {
                                     this@apply.isEnabled = true
-                                    Toast.makeText(
-                                        context,
-                                        message.ifBlank {
-                                            if (success) "Lisans silindi, kullanıcı erişimi kesildi ve anahtar engellendi."
-                                            else "Lisans silinemedi."
-                                        },
-                                        Toast.LENGTH_LONG
-                                    ).show()
-                                    if (success) renderAdminKeys()
+                                    if (success) {
+                                        renderAdminKeys()
+                                        Toast.makeText(
+                                            context,
+                                            "Lisans silindi, kullanıcı erişimi kesildi ve anahtar engellendi.",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
                                 }
                             }
                         }
