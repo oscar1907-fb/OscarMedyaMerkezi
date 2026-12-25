@@ -35,7 +35,10 @@ class PhoneMainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.attributes.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             window.attributes.layoutInDisplayCutoutMode =
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
@@ -55,10 +58,10 @@ class PhoneMainActivity : AppCompatActivity() {
 
         findViewById<View>(R.id.rootKokpitFrame)?.let { root ->
             ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
-                val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
-                view.setPadding(cutout.left, cutout.top, cutout.right, cutout.bottom)
+                view.setPadding(0, 0, 0, 0)
                 insets
             }
+            root.setPadding(0, 0, 0, 0)
             ViewCompat.requestApplyInsets(root)
         }
 
@@ -142,7 +145,10 @@ class PhoneMainActivity : AppCompatActivity() {
         super.onConfigurationChanged(newConfig)
         hideSystemBars()
         window.decorView.post { hideSystemBars() }
-        findViewById<View>(R.id.rootKokpitFrame)?.let { ViewCompat.requestApplyInsets(it) }
+        findViewById<View>(R.id.rootKokpitFrame)?.let { root ->
+            root.setPadding(0, 0, 0, 0)
+            ViewCompat.requestApplyInsets(root)
+        }
         controller?.onOrientationChanged()
     }
 
