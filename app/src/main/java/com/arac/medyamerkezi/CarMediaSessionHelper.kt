@@ -2,6 +2,9 @@ package com.arac.medyamerkezi
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
@@ -20,7 +23,46 @@ class CarMediaSessionHelper(
 ) {
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val audioManager = context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val session: MediaSession = MediaSession(context.applicationContext, "OscarMediaSession")
+
+    private var hasAudioFocus = false
+    private var resumeOnFocusGain = false
+
+    private val focusListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
+        when (focusChange) {
+            AudioManager.AUDIOFOCUS_LOSS -> {
+                hasAudioFocus = false
+                resumeOnFocusGain = false
+                mainHandler.post { onPause() }
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                hasAudioFocus = false
+                resumeOnFocusGain = true
+                mainHandler.post { onPause() }
+            }
+            AudioManager.AUDIOFOCUS_GAIN -> {
+                hasAudioFocus = true
+                if (resumeOnFocusGain) {
+                    resumeOnFocusGain = false
+                    mainHandler.post { onPlay() }
+                }
+            }
+        }
+    }
+
+    private val audioFocusRequest: AudioFocusRequest =
+        AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+            )
+            .setAcceptsDelayedFocusGain(true)
+            .setWillPauseWhenDucked(false)
+            .setOnAudioFocusChangeListener(focusListener, mainHandler)
+            .build()
 
     private val supportedActions: Long =
         PlaybackState.ACTION_PLAY or
@@ -72,6 +114,23 @@ class CarMediaSessionHelper(
         }, mainHandler)
     }
 
+    private fun requestMediaAudioFocus() {
+        if (hasAudioFocus) return
+        try {
+            val res = audioManager.requestAudioFocus(audioFocusRequest)
+            hasAudioFocus = res == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        } catch (_: Throwable) {}
+    }
+
+    private fun abandonMediaAudioFocus() {
+        resumeOnFocusGain = false
+        if (!hasAudioFocus) return
+        hasAudioFocus = false
+        try {
+            audioManager.abandonAudioFocusRequest(audioFocusRequest)
+        } catch (_: Throwable) {}
+    }
+
     fun handleKeyEvent(event: KeyEvent): Boolean {
         if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount > 0) return false
         return when (event.keyCode) {
@@ -103,8 +162,19 @@ class CarMediaSessionHelper(
         }
     }
 
-    fun updatePlayback(isPlaying: Boolean, title: String, subtitle: String) {
+    fun updatePlayback(
+        isPlaying: Boolean,
+        title: String,
+        subtitle: String,
+        requestFocus: Boolean = true
+    ) {
         try {
+            if (isPlaying && requestFocus) {
+                requestMediaAudioFocus()
+            } else if (!requestFocus) {
+                abandonMediaAudioFocus()
+            }
+
             val meta = MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, title)
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, subtitle)
@@ -128,6 +198,7 @@ class CarMediaSessionHelper(
 
     fun setInactive() {
         try {
+            abandonMediaAudioFocus()
             val state = PlaybackState.Builder()
                 .setActions(supportedActions)
                 .setState(PlaybackState.STATE_STOPPED, 0L, 0f)
@@ -139,6 +210,7 @@ class CarMediaSessionHelper(
 
     fun release() {
         try {
+            abandonMediaAudioFocus()
             session.isActive = false
             session.release()
         } catch (_: Throwable) {}
