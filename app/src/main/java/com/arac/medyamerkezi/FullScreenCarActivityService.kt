@@ -257,14 +257,14 @@ class FullScreenCarActivityService : CarAppService() {
 
         private fun fitVisibleArea() {
             val frame = contentFrame ?: return
-            val area = visibleArea ?: return
-            if (width <= 0 || height <= 0 || area.width() <= 0 || area.height() <= 0) return
-            val leftPad = area.left.coerceIn(0, width)
-            val rightPad = (width - area.right).coerceIn(0, width)
-            val topPad = area.top.coerceIn(0, height)
-            val bottomPad = (height - area.bottom).coerceIn(0, height)
-            if (leftPad + rightPad >= width || topPad + bottomPad >= height) return
-            frame.setPadding(leftPad, topPad, rightPad, bottomPad)
+            val area = visibleArea
+            if (width <= 0 || height <= 0) return
+            val leftPad = if (area != null && area.width() > 0) area.left.coerceIn(0, width) else 0
+            val rightPad = if (area != null && area.width() > 0) (width - area.right).coerceIn(0, width) else 0
+            val bottomPad = if (area != null && area.height() > 0) (height - area.bottom).coerceIn(0, height) else 0
+            if (leftPad + rightPad >= width || bottomPad >= height) return
+            // Sağ üstteki zorunlu ActionStrip tuşu yüzünden oluşan üst siyah şeridi (area.top) 0 bırakıyoruz.
+            frame.setPadding(leftPad, 0, rightPad, bottomPad)
             frame.requestLayout()
         }
 
