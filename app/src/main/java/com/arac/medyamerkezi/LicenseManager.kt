@@ -3,6 +3,7 @@ package com.arac.medyamerkezi
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -27,11 +28,13 @@ class LicenseManager(private val context: Context) {
     companion object {
         const val ADMIN_EMAIL = "osmantopuz92fb@gmail.com"
 
-        // DİKKAT: Buraya yalnızca Code.gs içindeki yeni CLIENT_API_TOKEN değerini yaz.
+        // DİKKAT: Buraya Code.gs içindeki CLIENT_API_TOKEN ile BİREBİR aynı değeri yaz.
         // ADMIN_SECRET ve SERVER_HMAC_SECRET kesinlikle APK içine yazılmaz!
         private const val CLIENT_API_TOKEN = "791355"
 
         private const val TRIAL_DURATION_MS = 24L * 60L * 60L * 1000L // 24 Saat
+        private const val TRIAL_RECHECK_INTERVAL_MS = 60_000L
+        private const val TRIAL_RETRY_INTERVAL_MS = 10_000L
         private const val CLOUD_RECHECK_INTERVAL_MS = 30_000L
         private const val CLOUD_RETRY_INTERVAL_MS = 30_000L
         private const val LICENSE_OFFLINE_GRACE_MS = 24L * 60L * 60L * 1000L // 24 Saat (Tünel/otopark koruması)
@@ -54,6 +57,18 @@ class LicenseManager(private val context: Context) {
 
         @Volatile
         private var activeLicenseCheckStartedElapsedMs = 0L
+
+        @Volatile
+        private var pendingTrialCheck = false
+
+        @Volatile
+        private var lastTrialCloudCheckMs = 0L
+
+        @Volatile
+        private var lastTrialCheckFailed = false
+
+        @Volatile
+        private var lastShownTrialToast: String? = null
 
         @Volatile
         private var transientLoggedInEmail: String? = null
@@ -109,6 +124,20 @@ class LicenseManager(private val context: Context) {
         }
     }
 
+    private fun getVersionNameSafe(): String = try {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+    } catch (_: Exception) {
+        ""
+    }
+
+    @Suppress("DEPRECATION")
+    private fun getVersionCodeSafe(): Long = try {
+        val info = context.packageManager.getPackageInfo(context.packageName, 0)
+        if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+    } catch (_: Exception) {
+        0L
+    }
+
     fun getDeviceId(): String {
         val raw = Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID) ?: "UNKNOWN"
         val hash = sha256Hex("ARAC_MEDYA_DEV_V2|$raw").uppercase(Locale.ROOT)
@@ -150,8 +179,11 @@ class LicenseManager(private val context: Context) {
             .apply()
         lastActiveKeyCloudCheckMs = 0L
         lastAdminListCloudSyncMs = 0L
+        lastTrialCloudCheckMs = 0L
         if (isAdmin(clean) && getAdminSecret().isNotEmpty()) {
             syncAdminListFromCloudAsync(force = true)
+        } else if (userPrefs(clean).getString("active_license_key", null).isNullOrEmpty()) {
+            syncTrialWithCloudAsync(clean, force = true)
         }
         reportOpenTelemetryIfDue(clean)
     }
@@ -167,12 +199,7 @@ class LicenseManager(private val context: Context) {
 
     fun reportLaunchTelemetry() {
         val prefs = globalPrefs()
-        val currentVersion = try {
-            val info = context.packageManager.getPackageInfo(context.packageName, 0)
-            if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
-        } catch (_: Exception) {
-            0L
-        }
+        val currentVersion = getVersionCodeSafe()
         val previousVersion = prefs.getLong("telemetry_version_code", 0L)
         val event = when {
             previousVersion == 0L -> "INSTALL"
@@ -195,25 +222,19 @@ class LicenseManager(private val context: Context) {
     private fun sendTelemetry(event: String, email: String?) {
         Thread {
             try {
-                val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-                val versionCode = if (android.os.Build.VERSION.SDK_INT >= 28) {
-                    packageInfo.longVersionCode
-                } else {
-                    packageInfo.versionCode.toLong()
-                }
                 val payload = JSONObject().apply {
                     put("token", CLIENT_API_TOKEN)
                     put("action", "telemetry")
                     put("event", event)
                     put("email", email.orEmpty())
                     put("deviceId", getDeviceId())
-                    put("versionName", packageInfo.versionName.orEmpty())
-                    put("versionCode", versionCode)
-                    put("deviceModel", "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim())
+                    put("versionName", getVersionNameSafe())
+                    put("versionCode", getVersionCodeSafe())
+                    put("deviceModel", "${Build.MANUFACTURER} ${Build.MODEL}".trim())
                 }
                 httpPostJsonFollowRedirects(getLicenseApiUrl(), payload)
             } catch (_: Exception) {
-                // Telemetry must never affect the app's UI or startup.
+                // Telemetry uygulama açılışını veya arayüzünü etkilememelidir.
             }
         }.start()
     }
@@ -266,7 +287,11 @@ class LicenseManager(private val context: Context) {
 
     fun getLicenseApiUrl(): String {
         val saved = globalPrefs().getString("cloud_license_api_url", "")?.trim() ?: ""
-        return if (saved.isNotEmpty()) saved else DEFAULT_LICENSE_API_URL
+        return if (saved.startsWith("https://script.google.com/macros/s/")) {
+            saved
+        } else {
+            DEFAULT_LICENSE_API_URL
+        }
     }
 
     // =========================================================
@@ -386,7 +411,13 @@ class LicenseManager(private val context: Context) {
             .putLong("last_server_verified_at", verifiedAt)
             .remove("migration_grace_start")
             .apply()
-        globalPrefs().edit().putBoolean("device_license_ever_activated", true).apply()
+        globalPrefs().edit()
+            .putBoolean("device_license_ever_activated", true)
+            .remove("device_trial_blocked")
+            .remove("device_trial_block_sig")
+            .remove("device_trial_block_reason")
+            .remove("device_trial_block_verified_at")
+            .apply()
     }
 
     // =========================================================
@@ -476,6 +507,102 @@ class LicenseManager(private val context: Context) {
             latch.await(timeoutSec, TimeUnit.SECONDS)
         } catch (_: InterruptedException) {}
         return result
+    }
+
+    private fun syncTrialWithCloudAsync(email: String, force: Boolean = false) {
+        if (context.packageName != "com.oscar.medya") return
+        val apiUrl = getLicenseApiUrl()
+        if (apiUrl.isEmpty() || pendingTrialCheck) return
+        val elapsedNow = SystemClock.elapsedRealtime()
+        val hasLocalState =
+            globalPrefs().getLong("device_trial_verified_at", 0L) > 0L ||
+                globalPrefs().getLong("device_trial_block_verified_at", 0L) > 0L
+        val minGap = if (hasLocalState) TRIAL_RECHECK_INTERVAL_MS else TRIAL_RETRY_INTERVAL_MS
+        if (!force && lastTrialCloudCheckMs > 0L && elapsedNow - lastTrialCloudCheckMs < minGap) return
+
+        pendingTrialCheck = true
+        lastTrialCloudCheckMs = elapsedNow
+        val devId = getDeviceId()
+        val cleanMail = email.trim().lowercase(Locale.ROOT)
+
+        Thread {
+            try {
+                val payload = JSONObject().apply {
+                    put("token", CLIENT_API_TOKEN)
+                    put("action", "trial")
+                    put("deviceId", devId)
+                    put("email", cleanMail)
+                    put("model", "${Build.MANUFACTURER} ${Build.MODEL}".trim())
+                    put("versionName", getVersionNameSafe())
+                }
+                val body = httpPostJsonFollowRedirects(apiUrl, payload)
+                if (body.isNullOrBlank()) {
+                    lastTrialCheckFailed = true
+                    return@Thread
+                }
+                val json = JSONObject(body)
+                if (!json.optBoolean("ok", false)) {
+                    lastTrialCheckFailed = true
+                    return@Thread
+                }
+                lastTrialCheckFailed = false
+                val serverNow = json.optLong("serverNow", 0L)
+                val verifiedAt = if (serverNow > 0L) serverNow else trustedNowMs()
+                recordServerTime(verifiedAt)
+
+                val status = json.optString("status", "").uppercase(Locale.ROOT)
+                val allowed = json.optBoolean("allowed", false)
+                val global = globalPrefs()
+
+                if (allowed && status == "TRIAL_ACTIVE") {
+                    val trialStart = json.optLong("trialStart", 0L)
+                    val trialExp = json.optLong("trialExp", 0L)
+                    if (trialStart <= 0L || trialExp <= 0L) {
+                        lastTrialCheckFailed = true
+                        return@Thread
+                    }
+                    val sig = localBindingTag("$devId|$trialStart|$trialExp|$verifiedAt", "DEVICE_TRIAL_V2")
+                    global.edit()
+                        .putLong("device_trial_start", trialStart)
+                        .putLong("device_trial_exp", trialExp)
+                        .putLong("device_trial_verified_at", verifiedAt)
+                        .putString("device_trial_sig", sig)
+                        .putBoolean("device_trial_blocked", false)
+                        .remove("device_trial_block_sig")
+                        .remove("device_trial_block_reason")
+                        .remove("device_trial_block_verified_at")
+                        .apply()
+                } else {
+                    val reasonMsg = json.optString("message", "").trim()
+                        .ifEmpty { "Deneme süresi sona erdi veya bu cihazda kullanılamıyor." }
+                    val blockSig = localBindingTag("$devId|BLOCKED|$verifiedAt|$reasonMsg", "DEVICE_TRIAL_BLOCK_V2")
+                    global.edit()
+                        .putBoolean("device_trial_blocked", true)
+                        .putString("device_trial_block_reason", reasonMsg)
+                        .putLong("device_trial_block_verified_at", verifiedAt)
+                        .putString("device_trial_block_sig", blockSig)
+                        .remove("device_trial_start")
+                        .remove("device_trial_exp")
+                        .remove("device_trial_verified_at")
+                        .remove("device_trial_sig")
+                        .apply {
+                            if (status == "LICENSE_ALREADY_USED") {
+                                putBoolean("device_license_ever_activated", true)
+                            }
+                        }
+                        .apply()
+                    val toastKey = "$devId|$status"
+                    if (lastShownTrialToast != toastKey) {
+                        lastShownTrialToast = toastKey
+                        showUiToast(reasonMsg)
+                    }
+                }
+            } catch (_: Exception) {
+                lastTrialCheckFailed = true
+            } finally {
+                pendingTrialCheck = false
+            }
+        }.start()
     }
 
     private fun verifyActiveLicenseWithCloudAsync(
@@ -677,7 +804,7 @@ class LicenseManager(private val context: Context) {
                 }
 
                 val apiUrl = json.optString("licenseApiUrl", "").trim()
-                if (apiUrl.isNotEmpty()) {
+                if (apiUrl.startsWith("https://script.google.com/macros/s/")) {
                     editor.putString("cloud_license_api_url", apiUrl)
                 }
 
@@ -719,32 +846,8 @@ class LicenseManager(private val context: Context) {
     }
 
     // =========================================================
-    // LİSANS & DENEME KONTROLÜ (SUNUCU DOĞRULAMALI + SAAT KORUMALI)
+    // LİSANS & DENEME KONTROLÜ (SUNUCU ZORUNLU + SİL-YÜKLE KORUMALI)
     // =========================================================
-    private fun ensureTrialStarted() {
-        val prefs = globalPrefs()
-        if (!prefs.contains("device_trial_start")) {
-            val deviceId = getDeviceId()
-            val legacyEmail = getLoggedInEmail()
-            val legacyPrefs = legacyEmail?.let(::userPrefs)
-            val legacyStart = legacyPrefs?.getLong("trial_start", 0L) ?: 0L
-            val legacySig = legacyPrefs?.getString("trial_sig_v2", null)
-            val expectedLegacySig = legacyEmail?.let {
-                localBindingTag("$it|$legacyStart|$deviceId", "TRIAL_V2")
-            }
-            val start = if (legacyStart > 0L && (legacySig == null || legacySig == expectedLegacySig)) {
-                legacyStart
-            } else {
-                trustedNowMs()
-            }
-            val sig = localBindingTag("$deviceId|$start", "DEVICE_TRIAL_V1")
-            prefs.edit()
-                .putLong("device_trial_start", start)
-                .putString("device_trial_sig", sig)
-                .apply()
-        }
-    }
-
     fun checkAccess(email: String?, forceCloudRefresh: Boolean = false): AccessStatus {
         val devId = getDeviceId()
         val clean = email?.trim()?.lowercase(Locale.ROOT).orEmpty()
@@ -798,7 +901,9 @@ class LicenseManager(private val context: Context) {
                             verificationAge in 0..LICENSE_OFFLINE_GRACE_MS
                     val checkStarted = activeLicenseCheckStartedElapsedMs
                     val withinRevalidationWait =
-                        pendingActiveLicenseCheck == checkIdentity &&
+                        !savedSigV2.isNullOrEmpty() &&
+                            lastVerified > 0L &&
+                            pendingActiveLicenseCheck == checkIdentity &&
                             checkStarted > 0L &&
                             SystemClock.elapsedRealtime() - checkStarted in 0..LICENSE_REVALIDATION_WAIT_MS
                     if (!withinOfflineGrace && !withinRevalidationWait) {
@@ -821,23 +926,57 @@ class LicenseManager(private val context: Context) {
             return AccessStatus(false, false, false, 0L, "Lisans / Deneme Süresi Doldu", devId, 0L, false)
         }
 
-        ensureTrialStarted()
-        val trialStart = global.getLong("device_trial_start", 0L)
-        val trialSig = global.getString("device_trial_sig", null)
-        if (trialStart <= 0L) {
-            return AccessStatus(false, false, false, 0L, "Deneme Doğrulanamadı", devId, 0L, false)
-        }
-        val expectedTrialSig = localBindingTag("$devId|$trialStart", "DEVICE_TRIAL_V1")
-        if (trialSig != expectedTrialSig) {
-            return AccessStatus(false, false, false, 0L, "Deneme doğrulanamadı", devId, 0L, false)
+        if (global.getBoolean("device_trial_blocked", false)) {
+            val blockSig = global.getString("device_trial_block_sig", null)
+            val blockVerifiedAt = global.getLong("device_trial_block_verified_at", 0L)
+            val blockReason = global.getString("device_trial_block_reason", "").orEmpty()
+            val expectedBlockSig =
+                localBindingTag("$devId|BLOCKED|$blockVerifiedAt|$blockReason", "DEVICE_TRIAL_BLOCK_V2")
+            if (blockSig == expectedBlockSig && blockVerifiedAt > 0L) {
+                if (forceCloudRefresh || now - blockVerifiedAt >= TRIAL_RECHECK_INTERVAL_MS) {
+                    syncTrialWithCloudAsync(clean, force = forceCloudRefresh)
+                }
+                return AccessStatus(
+                    false,
+                    false,
+                    false,
+                    0L,
+                    blockReason.ifEmpty { "Lisans / Deneme Süresi Doldu" },
+                    devId,
+                    0L,
+                    false
+                )
+            }
         }
 
-        val elapsed = now - trialStart
-        val remaining = TRIAL_DURATION_MS - elapsed
-        return if (remaining > 0L && elapsed >= 0L) {
+        val trialStart = global.getLong("device_trial_start", 0L)
+        val trialExp = global.getLong("device_trial_exp", 0L)
+        val trialVerifiedAt = global.getLong("device_trial_verified_at", 0L)
+        val trialSig = global.getString("device_trial_sig", null)
+        val expectedTrialSig =
+            localBindingTag("$devId|$trialStart|$trialExp|$trialVerifiedAt", "DEVICE_TRIAL_V2")
+
+        // Yerel olarak doğrulanmış sunucu deneme kaydı yoksa (ilk kurulum veya sil-yükle sonrası)
+        // sunucu onay verene kadar yerel deneme BAŞLATILMAZ.
+        if (trialStart <= 0L || trialExp <= 0L || trialVerifiedAt <= 0L || trialSig != expectedTrialSig) {
+            syncTrialWithCloudAsync(clean, force = forceCloudRefresh)
+            val msg = if (lastTrialCheckFailed) {
+                "Deneme için internet bağlantısı gerekli"
+            } else {
+                "Deneme süresi sunucuda doğrulanıyor"
+            }
+            return AccessStatus(false, false, false, 0L, msg, devId, 0L, false)
+        }
+
+        if (forceCloudRefresh || now - trialVerifiedAt >= TRIAL_RECHECK_INTERVAL_MS) {
+            syncTrialWithCloudAsync(clean, force = forceCloudRefresh)
+        }
+
+        val remaining = (trialExp - now).coerceAtMost(TRIAL_DURATION_MS)
+        return if (remaining > 0L) {
             AccessStatus(true, false, false, remaining, "24 Saat Ücretsiz Deneme", devId, 0L, false)
         } else {
-            AccessStatus(false, false, false, 0L, "Lisans / Deneme Süresi Doldu", devId, 0L, false)
+            AccessStatus(false, false, false, 0L, "Deneme süresi doldu", devId, 0L, false)
         }
     }
 
