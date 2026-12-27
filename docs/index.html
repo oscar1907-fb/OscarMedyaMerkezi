@@ -4,7 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Oscar — Android Auto Canlı TV, YouTube ve Medya Merkezi</title>
-  <meta name="description" content="Root gerekmeden Android Auto ekranında Canlı TV, IPTV, YouTube, Filmler, Diziler, Radyo ve yayın platformları. 24 saat ücretsiz deneme talebi ve destek portalı." />
+  <meta name="description" content="Root gerekmeden Android Auto ekranında Canlı TV, IPTV, YouTube, Filmler, Diziler, Radyo ve yayın platformları. Google Play üzerinden güvenli kurulum ve 24 saat ücretsiz deneme talebi." />
+  <link rel="icon" type="image/jpeg" href="logo.jpg" />
+  <link rel="apple-touch-icon" href="logo.jpg" />
   <style>
     :root {
       --bg: #eef3f9;
@@ -106,6 +108,72 @@
     .btn-sm { padding: 8px 14px; font-size: 13px; border-radius: 10px; border-bottom-width: 3px; }
     .btn:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
 
+    /* Logo Stilleri */
+    .brand-logo {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      object-fit: cover;
+      background: #020617;
+      border: 2px solid #38bdf8;
+      box-shadow: 0 3px 10px rgba(2, 132, 199, 0.35);
+      flex-shrink: 0;
+      display: block;
+    }
+    .brand-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #0284c7, #0f172a);
+      border: 2px solid #38bdf8;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 3px 8px rgba(2, 132, 199, 0.3);
+      flex-shrink: 0;
+    }
+    .hero-brand-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 14px;
+    }
+    .hero-logo {
+      width: 78px;
+      height: 78px;
+      border-radius: 50%;
+      object-fit: cover;
+      background: #020617;
+      border: 3px solid #0284c7;
+      box-shadow: 0 8px 22px rgba(2, 132, 199, 0.28);
+      flex-shrink: 0;
+      display: block;
+    }
+    .hero-logo-fallback {
+      width: 78px;
+      height: 78px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #0284c7, #0f172a);
+      border: 3px solid #38bdf8;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: #ffffff;
+      font-weight: 900;
+      font-size: 16px;
+      flex-shrink: 0;
+    }
+    .footer-logo {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      object-fit: cover;
+      background: #020617;
+      border: 1.5px solid #0284c7;
+      vertical-align: middle;
+      margin-right: 6px;
+    }
+
     /* Üst Navigasyon */
     .topbar {
       position: sticky;
@@ -121,7 +189,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 14px;
-      padding: 12px 0;
+      padding: 10px 0;
     }
     .brand {
       display: inline-flex;
@@ -131,18 +199,6 @@
       font-weight: 800;
       font-size: 20px;
       letter-spacing: -0.02em;
-    }
-    .brand-icon {
-      width: 38px;
-      height: 38px;
-      border-radius: 11px;
-      background: linear-gradient(135deg, #0284c7, #0f172a);
-      border: 1px solid #38bdf8;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      box-shadow: 0 3px 8px rgba(2, 132, 199, 0.3);
-      flex-shrink: 0;
     }
     .nav-links {
       display: flex;
@@ -332,10 +388,11 @@
       color: var(--text);
     }
     .mini-tile .emo { display: block; font-size: 20px; margin-bottom: 4px; }
-    .release-box {
+    .play-box {
       margin-top: auto;
       background: #ffffff;
-      border: 1px solid var(--border);
+      border: 1px solid #6ee7b7;
+      border-left: 5px solid var(--success);
       border-radius: 12px;
       padding: 12px 14px;
       display: flex;
@@ -344,8 +401,8 @@
       gap: 10px;
       font-size: 12px;
     }
-    .release-box strong { display: block; font-size: 13px; color: var(--text); }
-    .release-box span { color: var(--text-muted); }
+    .play-box strong { display: block; font-size: 13px; color: var(--text); }
+    .play-box span { color: var(--text-muted); }
 
     /* Özellik Kartları */
     .grid-3 {
@@ -812,6 +869,7 @@
       .menu-toggle { display: inline-flex; }
       .grid-3, .grid-4, .form-grid, .tab-row { grid-template-columns: 1fr; }
       .hero-card { padding: 22px; }
+      .hero-logo, .hero-logo-fallback { width: 64px; height: 64px; }
       section.block { padding: 40px 0; }
     }
   </style>
@@ -822,7 +880,8 @@
   <header class="topbar">
     <div class="container topbar-inner">
       <a class="brand" href="#top" title="Ana sayfaya dön">
-        <span class="brand-icon" aria-hidden="true">
+        <img class="brand-logo" src="logo.jpg" alt="Oscar Logo" onerror="if(!this.dataset.triedPng){this.dataset.triedPng='1';this.src='logo.png';}else{this.style.display='none';this.nextElementSibling.style.display='inline-flex';}" />
+        <span class="brand-icon" style="display:none;" aria-hidden="true">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
             <rect x="2.5" y="4.5" width="19" height="15" rx="4" stroke="#38bdf8" stroke-width="2.2" />
             <path d="M10 9.2L15.8 12L10 14.8V9.2Z" fill="#ffffff" />
@@ -836,11 +895,11 @@
       <nav class="nav-links" id="navLinks">
         <a href="#ozellikler" title="Öne çıkan özellikleri gör">Özellikler</a>
         <a href="#moduller" title="Uygulama modüllerini incele">Modüller</a>
-        <a href="#kurulum" title="3 adımlı kurulum rehberi">Kurulum</a>
+        <a href="#kurulum" title="3 adımlı Google Play kurulum rehberi">Kurulum</a>
         <a href="#planlar" title="Lisans ve deneme seçenekleri">Lisans</a>
         <a href="#portal" title="Deneme talebi, cihaz değiştirme ve anahtar kurtarma">Deneme &amp; Talep</a>
         <a href="#sss" title="Sık sorulan sorular">SSS</a>
-        <a href="#destek" title="Destek kanalları">Destek</a>
+        <a href="#destek" title="Destek ve yardım kanalları">Destek</a>
       </nav>
     </div>
   </header>
@@ -865,7 +924,15 @@
     <section class="hero-block">
       <div class="container hero-grid">
         <div class="card-3d hero-card">
-          <span class="section-kicker">Android Auto Medya Merkezi</span>
+          <div class="hero-brand-row">
+            <img class="hero-logo" src="logo.jpg" alt="Oscar Uygulama Logosu" onerror="if(!this.dataset.triedPng){this.dataset.triedPng='1';this.src='logo.png';}else{this.style.display='none';this.nextElementSibling.style.display='inline-flex';}" />
+            <span class="hero-logo-fallback" style="display:none;" aria-hidden="true">OSCAR</span>
+            <div>
+              <span class="section-kicker" style="margin-bottom:6px;">Android Auto Medya Merkezi</span>
+              <div style="font-size:14px;font-weight:700;color:var(--text-soft);">Google Play üzerinden güvenli kurulum</div>
+            </div>
+          </div>
+
           <h1>Araç Ekranınızda Kesintisiz TV, YouTube ve Yayın Platformları</h1>
           <p class="lead">
             <strong><span class="brand-name">Oscar</span></strong>; root veya ek kutu gerekmeden telefonunuzu araç ekranında kapsamlı bir medya merkezine dönüştürür. Canlı TV (M3U), ayrı Xtream IPTV, afişli Filmler, sezon/bölüm düzenli Diziler, Canlı Radyo, YouTube ve popüler yayın platformları tek yerde.
@@ -873,14 +940,14 @@
 
           <div class="hero-actions">
             <a href="#portal" class="btn btn-primary" data-open-tab="trial" title="Google Play hesabınızla 24 saatlik deneme erişimi isteyin">🚀 24 Saat Ücretsiz Deneme İste</a>
+            <a id="heroPlayBtn" href="#kurulum" class="btn btn-success" style="display:none;" target="_blank" rel="noopener noreferrer" title="Google Play Store üzerinden indir">▶ Google Play’de Aç</a>
             <a href="#kurulum" class="btn btn-secondary" title="3 adımlı kurulum rehberine git">📲 Kurulum Adımları</a>
-            <a id="heroApkBtn" href="https://github.com/oscar1907-fb/OscarMedya-Yayin/releases/latest" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" title="Doğrudan test APK indirmesi (otomatik güncelleme için Google Play önerilir)">⬇ Test APK</a>
           </div>
 
           <div class="pill-row">
-            <span class="pill live" id="latestVersionBadge" title="GitHub Releases üzerinden alınan en güncel sürüm">⏳ Sürüm kontrol ediliyor…</span>
-            <span class="pill" title="Yarım ekran ve tam ekran girişleri aynı pakette">🖥 Yarım &amp; Tam Ekran</span>
-            <span class="pill" title="Root erişimi veya harici adaptör gerektirmez">✅ Root Gerektirmez</span>
+            <span class="pill live" title="Güvenli ve otomatik güncellenen Google Play Store dağıtımı">✅ Google Play Dağıtımı</span>
+            <span class="pill" title="Yarım ekran ve tam ekran girişleri aynı uygulamada">🖥 Yarım &amp; Tam Ekran</span>
+            <span class="pill" title="Root erişimi veya harici adaptör gerektirmez">🔒 Root Gerektirmez</span>
             <span class="pill" title="İlk deneme cihaz başına 24 saat olarak sunucudan doğrulanır">⏱ 24 Saat Deneme</span>
           </div>
         </div>
@@ -903,12 +970,12 @@
             <div class="mini-tile" title="GPS hız ve kokpit ekranı"><span class="emo">🧭</span>Özel Kokpit</div>
           </div>
 
-          <div class="release-box">
+          <div class="play-box">
             <div>
-              <strong id="releaseTitleText">En Güncel Yayın Paketi</strong>
-              <span id="releaseMetaText">GitHub Releases üzerinden kontrol ediliyor…</span>
+              <strong>Google Play Store ile Kurulum</strong>
+              <span id="playBoxText">Test daveti sonrası Play Store üzerinden güvenli kurulum ve otomatik güncelleme.</span>
             </div>
-            <a id="playQuickBtn" href="#portal" data-open-tab="trial" class="btn btn-success btn-sm" title="Google Play test bağlantısına veya deneme talep formuna git">Başla</a>
+            <a id="playQuickBtn" href="#portal" data-open-tab="trial" class="btn btn-success btn-sm" title="Deneme talebi formuna git veya Google Play sayfasını aç">Başla</a>
           </div>
         </aside>
       </div>
@@ -964,7 +1031,7 @@
             <h3>Ekran Yansıtma &amp; Özel Kokpit</h3>
             <p>Telefon ekranını canlı olarak araca yansıtın veya GPS konum izniyle Özel Kokpit web arayüzünü araç ekranında görüntüleyin.</p>
           </div>
-          <div class="card-3d feature-card" title="Google Sheets tabanlı sunucu doğrulama ve sil-yükle korumalı deneme">
+          <div class="card-3d feature-card" title="Sunucu doğrulamalı ve sil-yükle korumalı lisans sistemi">
             <div class="feat-icon">🛡️</div>
             <h3>Cihaz Korumalı Lisans Sistemi</h3>
             <p>24 saatlik deneme ve ücretli lisanslar sunucu saatiyle doğrulanır; iptal veya cihaz uyuşmazlığında erişim güvenli biçimde yönetilir.</p>
@@ -1010,20 +1077,20 @@
       <div class="container">
         <div class="section-head">
           <span class="section-kicker">Kurulum Rehberi</span>
-          <h2>3 Adımda Araç Ekranında</h2>
-          <p class="lead">Root, kablo hilesi veya karmaşık kurulum aracı gerekmeden dakikalar içinde kullanıma hazır.</p>
+          <h2>3 Adımda Google Play’den Araç Ekranına</h2>
+          <p class="lead">Root, kablo hilesi veya harici kurulum dosyası gerekmeden doğrudan Google Play Store üzerinden dakikalar içinde hazır.</p>
         </div>
 
         <div class="grid-3">
-          <div class="card-3d step-card" title="1. adım: Play Store e-posta kaydı">
+          <div class="card-3d step-card" title="1. adım: Play Store Gmail kaydı">
             <div class="step-num">1</div>
             <h3>Deneme / Test Erişimi İsteyin</h3>
-            <p>Aşağıdaki formdan <strong>Google Play Store’da kullandığınız Gmail adresini</strong> gönderin. Test listesine eklendiğinizde size kurulum bağlantısı iletilir.</p>
+            <p>Aşağıdaki formdan <strong>Google Play Store’da kullandığınız Gmail adresini</strong> hazırlayıp iletin. Test listesine eklendiğinizde kurulum bağlantınız gönderilir.</p>
           </div>
-          <div class="card-3d step-card" title="2. adım: Google Play üzerinden kurulum">
+          <div class="card-3d step-card" title="2. adım: Google Play üzerinden indirme">
             <div class="step-num">2</div>
             <h3>Google Play’den İndirin</h3>
-            <p>Gelen davet bağlantısını telefonunuzda test Gmail hesabınız seçili haldeyken açın ve <strong>Oscar</strong> uygulamasını doğrudan Play Store’dan yükleyin.</p>
+            <p>Davet bağlantısını telefonunuzda test Gmail hesabınız seçiliyken açın ve <strong>Oscar</strong> uygulamasını doğrudan Play Store’dan yükleyin.</p>
           </div>
           <div class="card-3d step-card" title="3. adım: Android Auto bağlantısı">
             <div class="step-num">3</div>
@@ -1033,7 +1100,7 @@
         </div>
 
         <div class="callout-warn">
-          <strong>⚠ Kurulum Kaynağı Notu:</strong> Otomatik güncelleme ve sabit cihaz kimliği için <strong>Google Play Store</strong> test bağlantısı üzerinden kurulum yapılması önerilir. Aynı telefonda bir kez doğrudan <code>Oscar.apk</code>, bir kez Play Store sürümü kurulursa imza farkı nedeniyle Android farklı cihaz kimliği üretebilir. <em>Sürüş güvenliği için video oynatımı yalnızca park halinde ve yolcular için kullanılmalıdır.</em>
+          <strong>⚠ Güvenlik &amp; Kurulum Notu:</strong> Otomatik güncelleme, güvenlik ve sabit cihaz kimliği için <strong>Oscar</strong> yalnızca <strong>Google Play Store</strong> üzerinden kurulmalıdır. <em>Sürüş güvenliği için video oynatımı yalnızca park halinde ve yolcular için kullanılmalıdır.</em>
         </div>
       </div>
     </section>
@@ -1044,7 +1111,7 @@
         <div class="section-head">
           <span class="section-kicker">Lisans Seçenekleri</span>
           <h2>Önce Deneyin, Memnun Kalırsanız Etkinleştirin</h2>
-          <p class="lead">Uygulamadaki tüm plan kodları sunucu doğrulamalıdır. Güncel fiyat ve ödeme bilgisi için destek kanalından iletişime geçebilirsiniz.</p>
+          <p class="lead">Uygulamadaki tüm plan kodları sunucu doğrulamalıdır. Güncel fiyat ve ödeme bilgisi için talep portalı veya destek kanalımızdan ulaşabilirsiniz.</p>
         </div>
 
         <div class="grid-4">
@@ -1068,10 +1135,10 @@
             <ul class="plan-list">
               <li>Tek cihaz eşleşmesi</li>
               <li>Canlı geri sayım göstergesi</li>
-              <li>Tüm güncellemeler dahil</li>
+              <li>Google Play güncellemeleri dahil</li>
               <li>24 saat çevrimdışı tolerans</li>
             </ul>
-            <a href="#destek" class="btn btn-secondary btn-sm" title="Aylık lisans fiyatı için iletişime geç">Fiyat Sor</a>
+            <a href="#destek" class="btn btn-secondary btn-sm" title="Aylık lisans için destek bölümüne git">Bilgi Al</a>
           </div>
 
           <div class="card-3d plan-card" title="365 günlük senelik lisans planı">
@@ -1081,10 +1148,10 @@
             <ul class="plan-list">
               <li>Tek cihaz eşleşmesi</li>
               <li>Canlı geri sayım göstergesi</li>
-              <li>Tüm güncellemeler dahil</li>
+              <li>Google Play güncellemeleri dahil</li>
               <li>Öncelikli cihaz taşıma desteği</li>
             </ul>
-            <a href="#destek" class="btn btn-secondary btn-sm" title="Senelik lisans fiyatı için iletişime geç">Fiyat Sor</a>
+            <a href="#destek" class="btn btn-secondary btn-sm" title="Senelik lisans için destek bölümüne git">Bilgi Al</a>
           </div>
 
           <div class="card-3d plan-card highlight" title="Tek seferlik ömür boyu kullanım planı">
@@ -1097,19 +1164,19 @@
               <li>Gmail + cihaz eşleşmeli koruma</li>
               <li>Hızlı teknik destek</li>
             </ul>
-            <a href="#destek" class="btn btn-primary btn-sm" title="Sınırsız lisans için iletişime geç">Lisans Talep Et</a>
+            <a href="#portal" data-open-tab="trial" class="btn btn-primary btn-sm" title="Sınırsız lisans ve deneme için talep oluştur">Talep Oluştur</a>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- SELF-SERVİS PORTAL (Deneme Talebi, Cihaz Değiştir, Anahtarımı Unuttum) -->
+    <!-- SELF-SERVİS PORTAL -->
     <section class="block" id="portal">
       <div class="container">
         <div class="section-head">
           <span class="section-kicker">Self-Servis İşlemler</span>
           <h2>Deneme Talebi, Cihaz Değiştirme ve Anahtar Kurtarma</h2>
-          <p class="lead">Bilgilerinizi doldurup tek tıkla düzenli talep oluşturun; oluşturulan talep hem kopyalanabilir hem doğrudan e-posta olarak gönderilebilir.</p>
+          <p class="lead">Bilgilerinizi doldurup tek tıkla düzenli talep oluşturun; oluşturulan metni kopyalayıp destek kanalımızdan paylaşabilirsiniz.</p>
         </div>
 
         <div class="card-3d portal-card">
@@ -1155,7 +1222,7 @@
               </div>
             </div>
             <div class="form-actions">
-              <button type="submit" class="btn btn-primary" title="Deneme talebini hazırla ve gönder">✅ Deneme Talebi Oluştur</button>
+              <button type="submit" class="btn btn-primary" title="Deneme talebini hazırla">✅ Deneme Talebi Oluştur</button>
               <button type="button" class="btn btn-secondary" id="btnCheckTrialStatus" title="Mevcut başvuru durumunu sorgula">🔎 Durum Sorgula</button>
             </div>
             <div class="result-box" id="resTrial"></div>
@@ -1223,7 +1290,7 @@
         <div class="section-head">
           <span class="section-kicker">Merak Edilenler</span>
           <h2>Sık Sorulan Sorular (SSS)</h2>
-          <p class="lead">Kurulum, çift simge, deneme süresi ve lisanslama hakkında en sık karşılaşılan sorular ve çözümleri.</p>
+          <p class="lead">Google Play kurulumu, çift simge, deneme süresi ve lisanslama hakkında en sık sorulan sorular.</p>
         </div>
 
         <div class="faq-list" id="faqList"></div>
@@ -1235,30 +1302,30 @@
       <div class="container">
         <div class="section-head">
           <span class="section-kicker">İletişim &amp; Yardım</span>
-          <h2>Destek Kanalları</h2>
-          <p class="lead">Kurulum, test daveti, lisans satın alma veya cihaz taşıma için doğrudan ulaşabilirsiniz.</p>
+          <h2>Destek ve Self-Servis Kanalları</h2>
+          <p class="lead">Gizlilik nedeniyle sitede kişisel e-posta adresi yayınlanmaz. Tüm taleplerinizi aşağıdaki araçlarla hazırlayabilirsiniz.</p>
         </div>
 
         <div class="grid-3" id="supportCardsGrid">
-          <div class="card-3d support-card" title="E-posta ile doğrudan destek">
-            <div class="feat-icon">✉️</div>
-            <h3>E-Posta Desteği</h3>
-            <p>Deneme talebi, lisans fiyatı, cihaz taşıma ve teknik destek için en doğrudan kanal: <strong>osmantopuz92fb@gmail.com</strong></p>
-            <a href="mailto:osmantopuz92fb@gmail.com?subject=Oscar%20Destek%20Talebi" class="btn btn-primary btn-sm" title="E-posta uygulamanızı aç">E-Posta Gönder</a>
+          <div class="card-3d support-card" title="Google Play test daveti ve deneme talebi">
+            <div class="feat-icon">▶</div>
+            <h3>Google Play Test &amp; Deneme</h3>
+            <p>Play Store Gmail adresinizle 24 saatlik deneme talebi oluşturun; onay sonrası doğrudan indirme bağlantısı iletilir.</p>
+            <a href="#portal" data-open-tab="trial" class="btn btn-primary btn-sm" title="Deneme talep formuna git">Talep Formunu Aç</a>
           </div>
 
-          <div class="card-3d support-card" id="extraChannelCard" title="Anlık yardım ve sık sorulan sorular">
+          <div class="card-3d support-card" title="Anlık yardım ve sık sorulan sorular">
             <div class="feat-icon">💬</div>
             <h3>Hızlı Yardım Asistanı</h3>
-            <p>Sağ alttaki <strong>Hızlı Yardım</strong> butonundan kurulum, lisans ve Android Auto sorunlarının adım adım çözümlerine anında ulaşın.</p>
+            <p>Sağ alttaki <strong>Hızlı Yardım</strong> butonundan kurulum, lisans ve Android Auto sorunlarının çözümlerine anında ulaşın.</p>
             <button type="button" class="btn btn-secondary btn-sm" id="btnOpenHelpFromCard" title="Hızlı yardım penceresini aç">Hızlı Yardımı Aç</button>
           </div>
 
-          <div class="card-3d support-card" title="Resmi sürüm dosyaları ve duyurular">
-            <div class="feat-icon">📦</div>
-            <h3>Sürüm &amp; İndirme Portalı</h3>
-            <p>En güncel yayın notlarına ve test APK paketine doğrudan <strong>OscarMedya-Yayin</strong> sürüm sayfasından ulaşabilirsiniz.</p>
-            <a id="supportReleaseLink" href="https://github.com/oscar1907-fb/OscarMedya-Yayin/releases/latest" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm" title="GitHub Releases sayfasını aç">Sürümleri Gör</a>
+          <div class="card-3d support-card" title="Cihaz taşıma veya kayıp lisans anahtarı">
+            <div class="feat-icon">🔑</div>
+            <h3>Cihaz Taşıma &amp; Anahtar</h3>
+            <p>Telefon değiştirdiyseniz veya lisans anahtarınızı unuttuysanız ilgili sekmeden hızlıca düzenli talep oluşturabilirsiniz.</p>
+            <a href="#portal" data-open-tab="device" class="btn btn-secondary btn-sm" title="Cihaz değiştirme formuna git">Cihaz Değiştir</a>
           </div>
         </div>
       </div>
@@ -1268,8 +1335,9 @@
   <!-- ALT BİLGİ -->
   <footer>
     <div class="container footer-inner">
-      <div>
-        <strong><span class="brand-name">Oscar</span></strong> — Android Auto Medya Merkezi • © <span id="yearText">2026</span>
+      <div style="display:flex;align-items:center;">
+        <img class="footer-logo" src="logo.jpg" alt="Oscar" onerror="if(!this.dataset.triedPng){this.dataset.triedPng='1';this.src='logo.png';}else{this.style.display='none';}" />
+        <span><strong><span class="brand-name">Oscar</span></strong> — Android Auto Medya Merkezi • © <span id="yearText">2026</span></span>
       </div>
       <div class="footer-links">
         <button type="button" data-legal="privacy" title="Gizlilik politikasını oku">Gizlilik Politikası</button>
@@ -1308,15 +1376,11 @@
 
       // =========================================================
       // İSTEĞE BAĞLI YAYIN BAĞLANTILARI
-      // (İleride Play Store davet linki, WhatsApp, Telegram veya
-      //  ayrı bir başvuru Apps Script URL'si eklemek istersen yalnızca
-      //  aşağıdaki boş tırnakları doldurman yeterlidir.)
+      // (Hazır olduğunda sadece aşağıdaki boş tırnakları doldur.
+      //  Kişisel e-posta adresi veya depo linki yazmana gerek yok.)
       // =========================================================
       var SITE_CONFIG = {
         appNameFallback: "Oscar",
-        repoOwner: "oscar1907-fb",
-        repoName: "OscarMedya-Yayin",
-        supportEmail: "osmantopuz92fb@gmail.com",
         playStoreTestUrl: "",
         whatsappNumber: "",
         telegramUrl: "",
@@ -1361,8 +1425,8 @@
           a: "Hayır. Güvenlik ve trafik kuralları gereği video oynatma özellikleri yalnızca araç park halindeyken veya yolcular tarafından kullanılmalıdır. Sürücü dikkatini yoldan ayırmamalıdır."
         },
         {
-          q: "Google Play üzerinden mi yoksa APK ile mi kurmalıyım?",
-          a: "Otomatik güncellemeler ve sabit cihaz kimliği için Google Play Store test bağlantısıyla kurulum önerilir. Aynı telefonda bir kez doğrudan APK, bir kez Play Store sürümü kurulursa imza farkından dolayı cihaz kimliği değişebilir."
+          q: "Uygulamayı nereden indirmeliyim?",
+          a: "Oscar, güvenlik ve otomatik güncellemeler için yalnızca Google Play Store üzerinden kurulur. Play Store davet bağlantısını alabilmek için yukarıdaki formdan Play Store Gmail adresinizle deneme talebi oluşturabilirsiniz."
         },
         {
           q: "Oscar ve Oscar Tam Ekran arasındaki fark nedir? Biri görünmüyorsa ne yapmalıyım?",
@@ -1370,7 +1434,7 @@
         },
         {
           q: "Play Store’da 'Öğe bulunamadı' veya 'indirilemiyor' hatası alırsam ne yapmalıyım?",
-          a: "Play Store’un sağ üst profil simgesinden test listesine ekli Gmail hesabının seçili olduğunu kontrol edin. Wi-Fi’ye geçin, Play Store önbelleğini temizleyin ve telefonda eski bir elle kurulmuş Oscar APK kalıntısı varsa tamamen kaldırıp davet bağlantısından tekrar deneyin."
+          a: "Play Store’un sağ üst profil simgesinden test listesine ekli Gmail hesabının seçili olduğunu kontrol edin. Wi-Fi’ye geçin, Play Store önbelleğini temizleyin ve varsa eski bir kurulum kalıntısını kaldırıp davet bağlantısından tekrar deneyin."
         },
         {
           q: "Uygulamayı silip tekrar yüklersem 24 saatlik deneme sıfırlanır mı?",
@@ -1378,11 +1442,11 @@
         },
         {
           q: "Telefonumu değiştirdim, lisansımı yeni cihaza taşıyabilir miyim?",
-          a: "Evet. Yukarıdaki 'Cihaz Değiştir' sekmesinden kayıtlı Gmail adresinizi ve yeni telefonunuzdaki CAR-XXXX-XXXX cihaz kimliğini gönderdiğinizde kontrol sonrası taşıma talebiniz işleme alınır."
+          a: "Evet. Yukarıdaki 'Cihaz Değiştir' sekmesinden kayıtlı Gmail adresinizi ve yeni telefonunuzdaki CAR-XXXX-XXXX cihaz kimliğini içeren talebi oluşturup destek kanalımızdan iletebilirsiniz."
         },
         {
           q: "Lisans anahtarımı kaybettim, nasıl geri alabilirim?",
-          a: "'Lisansımı Unuttum' sekmesinden satın almada kullandığınız Gmail adresini iletin; sunucu kayıtlarınız doğrulandıktan sonra anahtarınız yeniden gönderilir."
+          a: "'Lisansımı Unuttum' sekmesinden satın almada kullandığınız Gmail adresini içeren talebi oluşturup iletin; sunucu kayıtlarınız doğrulandıktan sonra anahtarınız yeniden paylaşılır."
         },
         {
           q: "Canlı TV (M3U) ile IPTV Oynatıcı (Xtream) arasındaki fark nedir?",
@@ -1395,8 +1459,8 @@
       ];
 
       var QUICK_HELP = [
-        { q: "Aracımda çalışır mı?", a: "Aracınızda Android Auto varsa ve telefonunuz Android 8.0+ ise büyük olasılıkla çalışır. 24 saat ücretsiz denemeyle kendi aracınızda test edebilirsiniz." },
-        { q: "Nasıl satın alırım / fiyat nedir?", a: "Aylık (MO01), Senelik (YR01) ve Sınırsız (UNL1) seçenekleri vardır. Güncel fiyat bilgisi için Destek bölümünden e-posta gönderebilirsiniz." },
+        { q: "Aracımda çalışır mı?", a: "Aracınızda Android Auto varsa ve telefonunuz Android 8.0+ ise genellikle çalışır. 24 saat ücretsiz denemeyle kendi aracınızda test edebilirsiniz." },
+        { q: "Nasıl indiririm?", a: "Oscar yalnızca Google Play Store üzerinden indirilir. Sayfadaki '24 Saat Deneme Talebi' formundan Play Store Gmail adresinizi iletin; onay sonrası kurulum bağlantısı paylaşılır." },
         { q: "Lisansımı nasıl etkinleştiririm?", a: "Oscar içinde Ayarlar → Lisans & Hesap ekranına size tanımlanan Gmail adresini ve ABOX-... formatındaki lisans anahtarını girip Etkinleştir’e basın." },
         { q: "Telefon değiştirdim", a: "Sayfadaki 'Cihaz Değiştir' sekmesinden kayıtlı Gmail adresiniz ve yeni telefondaki CAR-... cihaz kimliğiyle talep oluşturun." },
         { q: "İki simge görünmüyor", a: "Telefonda Android Auto → Başlatıcıyı özelleştirme → Gizli Uygulamalar listesinde 'Oscar' ve 'Oscar Tam Ekran' kutularının işaretli olduğunu kontrol edin." },
@@ -1406,7 +1470,7 @@
       var LEGAL = {
         privacy: {
           title: "Gizlilik Politikası",
-          html: "<h4>Toplanan Veriler</h4><p>Oscar yalnızca lisans doğrulama, deneme süresi kontrolü ve teknik destek amacıyla sınırlı verileri işler:</p><ul><li>Lisans için girdiğiniz Gmail adresi</li><li>Cihaz kimliğinin SHA-256 ile özetlenmiş hali (<code>CAR-XXXX-XXXX</code>)</li><li>Uygulama sürümü ve temel cihaz modeli bilgisi (telemetri/uyumluluk)</li></ul><h4>Profil İzolasyonu ve Paylaşım</h4><p>Favorileriniz, M3U/Xtream listeleriniz ve platform şifre hatırlama kayıtlarınız cihazınızda aktif profile göre yerel olarak ayrılır. Kişisel verileriniz üçüncü taraf reklam ağlarına satılmaz.</p><h4>İletişim</h4><p>Veri kaldırma veya gizlilik talepleriniz için: <strong>" + SITE_CONFIG.supportEmail + "</strong></p>"
+          html: "<h4>Toplanan Veriler</h4><p>Oscar yalnızca lisans doğrulama, deneme süresi kontrolü ve teknik destek amacıyla sınırlı verileri işler:</p><ul><li>Lisans için girdiğiniz Gmail adresi</li><li>Cihaz kimliğinin SHA-256 ile özetlenmiş hali (<code>CAR-XXXX-XXXX</code>)</li><li>Uygulama sürümü ve temel cihaz modeli bilgisi (uyumluluk/telemetri)</li></ul><h4>Profil İzolasyonu ve Paylaşım</h4><p>Favorileriniz, M3U/Xtream listeleriniz ve platform şifre hatırlama kayıtlarınız cihazınızda aktif profile göre yerel olarak ayrılır. Kişisel verileriniz üçüncü taraf reklam ağlarına satılmaz.</p><h4>İletişim</h4><p>Veri kaldırma veya gizlilik taleplerinizi sayfadaki <strong>Destek ve Talep Portalı</strong> veya size iletilen resmi destek kanalı üzerinden gönderebilirsiniz.</p>"
         },
         terms: {
           title: "Kullanım Koşulları",
@@ -1414,7 +1478,7 @@
         },
         refund: {
           title: "İade Politikası",
-          html: "<h4>Önce 24 Saat Ücretsiz Deneme</h4><p>Satın alma öncesinde uygulamanın kendi telefon ve aracınızda beklentinizi karşıladığından emin olmanız için <strong>24 saatlik ücretsiz deneme</strong> sunulmaktadır.</p><h4>Teknik Sorun ve İade Talepleri</h4><p>Lisans etkinleştirildikten sonra cihaz veya araç uyumluluğu nedeniyle çözülemeyen teknik bir aksaklık yaşarsanız, destek e-posta adresi (<strong>" + SITE_CONFIG.supportEmail + "</strong>) üzerinden cihaz kimliğiniz ve açıklama ile başvurabilirsiniz.</p>"
+          html: "<h4>Önce 24 Saat Ücretsiz Deneme</h4><p>Satın alma öncesinde uygulamanın kendi telefon ve aracınızda beklentinizi karşıladığından emin olmanız için <strong>24 saatlik ücretsiz deneme</strong> sunulmaktadır.</p><h4>Teknik Sorun ve İade Talepleri</h4><p>Lisans etkinleştirildikten sonra cihaz veya araç uyumluluğu nedeniyle çözülemeyen teknik bir aksaklık yaşarsanız, cihaz kimliğiniz ve kısa açıklama ile sayfadaki <strong>Destek ve Talep Portalı</strong> veya resmi destek kanalımız üzerinden başvurabilirsiniz.</p>"
         }
       };
 
@@ -1440,8 +1504,12 @@
         if (e.target.tagName === "A") navLinks.classList.remove("open");
       });
 
-      // İsteğe bağlı WhatsApp / Telegram / Play Store düğmelerini otomatik bağla
+      // Google Play / WhatsApp / Telegram isteğe bağlı bağlantıları
       if (SITE_CONFIG.playStoreTestUrl) {
+        var heroPlay = document.getElementById("heroPlayBtn");
+        heroPlay.href = SITE_CONFIG.playStoreTestUrl;
+        heroPlay.style.display = "inline-flex";
+
         var playBtn = document.getElementById("playQuickBtn");
         playBtn.href = SITE_CONFIG.playStoreTestUrl;
         playBtn.removeAttribute("data-open-tab");
@@ -1449,12 +1517,13 @@
         playBtn.rel = "noopener noreferrer";
         playBtn.textContent = "Play Store";
       }
+
       var extraGrid = document.getElementById("supportCardsGrid");
       if (SITE_CONFIG.whatsappNumber) {
         var waNum = SITE_CONFIG.whatsappNumber.replace(/\D/g, "");
         var waCard = document.createElement("div");
         waCard.className = "card-3d support-card";
-        waCard.innerHTML = "<div class=\"feat-icon\">🟢</div><h3>WhatsApp Destek</h3><p>Hızlı kurulum ve lisans desteği için WhatsApp üzerinden yazabilirsiniz.</p>";
+        waCard.innerHTML = "<div class=\"feat-icon\">🟢</div><h3>WhatsApp Destek</h3><p>Hızlı kurulum, Google Play davet ve lisans desteği için WhatsApp üzerinden yazabilirsiniz.</p>";
         var waLink = document.createElement("a");
         waLink.className = "btn btn-success btn-sm";
         waLink.href = "https://wa.me/" + waNum + "?text=" + encodeURIComponent("Merhaba, Oscar hakkında bilgi almak istiyorum.");
@@ -1562,7 +1631,7 @@
         });
       });
 
-      // Talep çıktısı ve güvenli kopyalama
+      // Güvenli kopyalama
       function copyText(text, btn) {
         function done() {
           var old = btn.textContent;
@@ -1587,7 +1656,7 @@
         }
       }
 
-      function renderResult(box, isErr, heading, bodyText, emailSubject) {
+      function renderResult(box, isErr, heading, bodyText) {
         box.className = "result-box" + (isErr ? " err" : "");
         box.innerHTML = "";
         var strong = document.createElement("strong");
@@ -1609,15 +1678,9 @@
         row.className = "form-actions";
         row.style.marginTop = "8px";
 
-        var mailA = document.createElement("a");
-        mailA.className = "btn btn-primary btn-sm";
-        mailA.href = "mailto:" + SITE_CONFIG.supportEmail + "?subject=" + encodeURIComponent(emailSubject) + "&body=" + encodeURIComponent(bodyText);
-        mailA.textContent = "✉️ E-Posta ile Gönder";
-        row.appendChild(mailA);
-
         var copyBtn = document.createElement("button");
         copyBtn.type = "button";
-        copyBtn.className = "btn btn-secondary btn-sm";
+        copyBtn.className = "btn btn-primary btn-sm";
         copyBtn.textContent = "📋 Talebi Kopyala";
         copyBtn.addEventListener("click", function () { copyText(bodyText, copyBtn); });
         row.appendChild(copyBtn);
@@ -1630,6 +1693,15 @@
           waA.rel = "noopener noreferrer";
           waA.textContent = "🟢 WhatsApp’tan Gönder";
           row.appendChild(waA);
+        }
+        if (SITE_CONFIG.telegramUrl) {
+          var tgA = document.createElement("a");
+          tgA.className = "btn btn-secondary btn-sm";
+          tgA.href = SITE_CONFIG.telegramUrl;
+          tgA.target = "_blank";
+          tgA.rel = "noopener noreferrer";
+          tgA.textContent = "✈️ Telegram’a Git";
+          row.appendChild(tgA);
         }
 
         box.appendChild(row);
@@ -1671,15 +1743,22 @@
           "Kaynak: " + src
         ].join("\n");
 
-        renderResult(box, false, "✅ Talebiniz hazır! Göndermek için aşağıdaki E-Posta veya Kopyala butonunu kullanın.", text, "Oscar Deneme Talebi — " + email);
-
         if (SITE_CONFIG.portalApiUrl) {
           fetch(SITE_CONFIG.portalApiUrl, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ action: "trial_request", email: email, phone: phone, car: car, source: src })
-          }).catch(function () {});
+          })
+            .then(function () {
+              renderResult(box, false, "✅ Talebiniz alındı! Onay sonrası Google Play bağlantısı size iletilecektir.", text);
+            })
+            .catch(function () {
+              renderResult(box, false, "✅ Talebiniz hazırlandı! Aşağıdaki metni kopyalayıp destek kanalımızdan paylaşabilirsiniz.", text);
+            });
+          return;
         }
+
+        renderResult(box, false, "✅ Talebiniz hazırlandı! Aşağıdaki metni kopyalayıp destek kanalımızdan iletebilirsiniz.", text);
       });
 
       document.getElementById("btnCheckTrialStatus").addEventListener("click", function () {
@@ -1691,16 +1770,16 @@
         }
         if (!SITE_CONFIG.portalApiUrl) {
           var txt = "OSCAR — BAŞVURU DURUMU SORGULAMA\nTarih: " + nowLabel() + "\nGmail: " + email;
-          renderResult(box, false, "ℹ️ Otomatik sorgulama henüz bağlı değil; durumunuzu tek tıkla e-postayla sorabilirsiniz.", txt, "Oscar Deneme Durumu — " + email);
+          renderResult(box, false, "ℹ️ Otomatik sorgulama henüz bağlı değil. Metni kopyalayıp destek kanalımızdan durumunuzu sorabilirsiniz.", txt);
           return;
         }
         fetch(SITE_CONFIG.portalApiUrl + "?action=status&email=" + encodeURIComponent(email))
           .then(function (r) { return r.json(); })
           .then(function (d) {
-            renderResult(box, false, "Başvuru Durumu", JSON.stringify(d, null, 2), "Oscar Deneme Durumu — " + email);
+            renderResult(box, false, "Başvuru Durumu", JSON.stringify(d, null, 2));
           })
           .catch(function () {
-            renderResult(box, true, "Sorgulanamadı", "Şu anda sunucuya ulaşılamadı. Lütfen biraz sonra tekrar deneyin veya e-posta gönderin.");
+            renderResult(box, true, "Sorgulanamadı", "Şu anda sunucuya ulaşılamadı. Lütfen biraz sonra tekrar deneyin.");
           });
       });
 
@@ -1730,7 +1809,7 @@
           "Yeni Cihaz ID: " + newId,
           "Not: " + note
         ].join("\n");
-        renderResult(box, false, "✅ Cihaz taşıma talebiniz hazırlandı!", text, "Oscar Cihaz Değiştir — " + email);
+        renderResult(box, false, "✅ Cihaz taşıma talebiniz hazırlandı! Metni kopyalayıp destek kanalımızdan paylaşın.", text);
       });
 
       document.getElementById("formForgot").addEventListener("submit", function (e) {
@@ -1750,7 +1829,7 @@
           "Mevcut Cihaz ID: " + dev,
           "Ek Bilgi: " + note
         ].join("\n");
-        renderResult(box, false, "✅ Anahtar kurtarma talebiniz hazırlandı!", text, "Oscar Anahtar Kurtarma — " + email);
+        renderResult(box, false, "✅ Anahtar kurtarma talebiniz hazırlandı! Metni kopyalayıp destek kanalımızdan paylaşın.", text);
       });
 
       // SSS
@@ -1840,18 +1919,36 @@
         box.textContent = item.a;
         var row = document.createElement("div");
         row.style.display = "flex";
+        row.style.flexWrap = "wrap";
         row.style.gap = "8px";
+
         var back = document.createElement("button");
         back.type = "button";
         back.className = "btn btn-secondary btn-sm";
         back.textContent = "← Sorular";
         back.addEventListener("click", renderHelpHome);
-        var mail = document.createElement("a");
-        mail.className = "btn btn-primary btn-sm";
-        mail.href = "mailto:" + SITE_CONFIG.supportEmail + "?subject=" + encodeURIComponent("Oscar Yardım: " + item.q);
-        mail.textContent = "Destek";
         row.appendChild(back);
-        row.appendChild(mail);
+
+        var portalLink = document.createElement("a");
+        portalLink.className = "btn btn-primary btn-sm";
+        portalLink.href = "#portal";
+        portalLink.textContent = "Talep Formu";
+        portalLink.addEventListener("click", function () {
+          toggleHelp(false);
+          openPortalTab("trial");
+        });
+        row.appendChild(portalLink);
+
+        if (SITE_CONFIG.whatsappNumber) {
+          var wa = document.createElement("a");
+          wa.className = "btn btn-success btn-sm";
+          wa.href = "https://wa.me/" + SITE_CONFIG.whatsappNumber.replace(/\D/g, "") + "?text=" + encodeURIComponent("Oscar Yardım: " + item.q);
+          wa.target = "_blank";
+          wa.rel = "noopener noreferrer";
+          wa.textContent = "WhatsApp";
+          row.appendChild(wa);
+        }
+
         helpContent.appendChild(qTitle);
         helpContent.appendChild(box);
         helpContent.appendChild(row);
@@ -1866,7 +1963,7 @@
       document.getElementById("btnOpenHelpFromCard").addEventListener("click", function () { toggleHelp(true); });
       document.getElementById("btnCloseHelp").addEventListener("click", function () { toggleHelp(false); });
 
-      // Canlı duyuru (duyuru.json)
+      // Canlı duyuru (duyuru.json — aynı site içinden okunur)
       fetch("duyuru.json?t=" + Date.now())
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (d) {
@@ -1889,50 +1986,13 @@
         document.getElementById("announcementWrap").style.display = "none";
       });
 
-      // Uzaktan uygulama adı (remote_config.json)
+      // Uzaktan uygulama adı (remote_config.json — aynı site içinden okunur)
       fetch("remote_config.json?t=" + Date.now())
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (d) {
           if (d && d.appName) setBrandName(d.appName);
         })
         .catch(function () {});
-
-      // GitHub Releases en son sürüm ve Oscar.apk bağlantısı
-      var apiUrl = "https://api.github.com/repos/" + SITE_CONFIG.repoOwner + "/" + SITE_CONFIG.repoName + "/releases/latest";
-      fetch(apiUrl)
-        .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (rel) {
-          var badge = document.getElementById("latestVersionBadge");
-          var titleEl = document.getElementById("releaseTitleText");
-          var metaEl = document.getElementById("releaseMetaText");
-          var apkBtn = document.getElementById("heroApkBtn");
-          var relLink = document.getElementById("supportReleaseLink");
-          if (!rel) {
-            badge.textContent = "📦 Yayın sayfası hazır";
-            metaEl.textContent = "Güncel sürüm için sürüm sayfasına bakın.";
-            return;
-          }
-          var displayName = rel.name || rel.tag_name || "Son Sürüm";
-          badge.textContent = "✨ " + displayName;
-          titleEl.textContent = displayName;
-          var dateText = rel.published_at ? new Date(rel.published_at).toLocaleDateString("tr-TR") : "";
-          metaEl.textContent = dateText ? ("Yayın tarihi: " + dateText) : "İmzalı yayın paketi";
-          if (rel.html_url) relLink.href = rel.html_url;
-          if (Array.isArray(rel.assets)) {
-            var apk = rel.assets.find(function (a) { return a.name === "Oscar.apk"; }) ||
-              rel.assets.find(function (a) { return /\.apk$/i.test(a.name || ""); });
-            if (apk && apk.browser_download_url) {
-              apkBtn.href = apk.browser_download_url;
-              apkBtn.textContent = "⬇ Oscar.apk İndir";
-              var sizeMb = apk.size ? (apk.size / 1048576).toFixed(1) + " MB" : "";
-              if (sizeMb) metaEl.textContent += " • APK " + sizeMb;
-            }
-          }
-        })
-        .catch(function () {
-          document.getElementById("latestVersionBadge").textContent = "📦 Yayın sayfası hazır";
-          document.getElementById("releaseMetaText").textContent = "Sürüm bilgisi sürüm sayfasından açılabilir.";
-        });
     })();
   </script>
 </body>
