@@ -3,162 +3,1936 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Oscar — Android Auto</title>
+  <title>Oscar — Android Auto Canlı TV, YouTube ve Medya Merkezi</title>
+  <meta name="description" content="Root gerekmeden Android Auto ekranında Canlı TV, IPTV, YouTube, Filmler, Diziler, Radyo ve yayın platformları. 24 saat ücretsiz deneme talebi ve destek portalı." />
   <style>
     :root {
-      --bg: #f1f5f9;
+      --bg: #eef3f9;
+      --bg-alt: #e4ecf5;
       --card: #ffffff;
-      --border: #e2e8f0;
+      --card-muted: #f8fafc;
+      --border: #cbd5e1;
+      --border-strong: #94a3b8;
+      --divider: #d3deeb;
       --text: #0f172a;
-      --muted: #475569;
+      --text-soft: #334155;
+      --text-muted: #475569;
       --accent: #0284c7;
       --accent-dark: #0369a1;
+      --accent-soft: #e0f2fe;
       --success: #059669;
-      --warn-bg: #eff6ff;
-      --warn-border: #93c5fd;
+      --success-dark: #047857;
+      --success-soft: #d1fae5;
+      --warn: #d97706;
+      --warn-soft: #fef3c7;
+      --danger: #dc2626;
+      --danger-soft: #fee2e2;
+      --shadow-card: 0 6px 18px rgba(15, 23, 42, 0.06);
+      --radius: 16px;
+      --radius-sm: 12px;
+      --max: 1140px;
     }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
       background: var(--bg);
       color: var(--text);
       line-height: 1.55;
-      padding: 20px 14px 48px;
+      -webkit-font-smoothing: antialiased;
     }
-    .wrap { max-width: 760px; margin: 0 auto; }
+    a { color: var(--accent-dark); text-decoration: none; }
+    button, input, textarea, select { font-family: inherit; }
 
-    .hero {
+    .container {
+      width: 100%;
+      max-width: var(--max);
+      margin: 0 auto;
+      padding: 0 18px;
+    }
+
+    /* 3D Kart ve Buton Sistemi */
+    .card-3d {
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 20px;
-      padding: 26px 22px;
-      text-align: center;
-      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06), 0 2px 0 #cbd5e1;
-      margin-bottom: 16px;
+      border-bottom: 4px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-card);
     }
-    .badge {
-      display: inline-block;
-      background: #e0f2fe;
-      color: var(--accent-dark);
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border-radius: 12px;
+      padding: 12px 20px;
+      font-size: 14px;
       font-weight: 700;
-      font-size: 12px;
-      padding: 5px 12px;
+      cursor: pointer;
+      transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.15s ease;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+    .btn:active { transform: translateY(2px); }
+
+    .btn-primary {
+      background: linear-gradient(180deg, #0ea5e9 0%, var(--accent) 100%);
+      color: #ffffff;
+      border-color: var(--accent-dark);
+      border-bottom: 4px solid var(--accent-dark);
+      box-shadow: 0 4px 12px rgba(2, 132, 199, 0.25);
+    }
+    .btn-primary:hover { background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%); }
+
+    .btn-success {
+      background: linear-gradient(180deg, #10b981 0%, var(--success) 100%);
+      color: #ffffff;
+      border-color: var(--success-dark);
+      border-bottom: 4px solid var(--success-dark);
+      box-shadow: 0 4px 12px rgba(5, 150, 105, 0.22);
+    }
+    .btn-success:hover { background: linear-gradient(180deg, #34d399 0%, #059669 100%); }
+
+    .btn-secondary {
+      background: #ffffff;
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+      border-bottom: 4px solid var(--border);
+    }
+    .btn-secondary:hover { background: var(--card-muted); border-color: var(--accent); }
+
+    .btn-sm { padding: 8px 14px; font-size: 13px; border-radius: 10px; border-bottom-width: 3px; }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+
+    /* Üst Navigasyon */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 90;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(8px);
+      border-bottom: 2px solid var(--divider);
+      box-shadow: 0 2px 12px rgba(15, 23, 42, 0.05);
+    }
+    .topbar-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 12px 0;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--text);
+      font-weight: 800;
+      font-size: 20px;
+      letter-spacing: -0.02em;
+    }
+    .brand-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 11px;
+      background: linear-gradient(135deg, #0284c7, #0f172a);
+      border: 1px solid #38bdf8;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 3px 8px rgba(2, 132, 199, 0.3);
+      flex-shrink: 0;
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .nav-links a {
+      color: var(--text-soft);
+      font-size: 13px;
+      font-weight: 700;
+      padding: 7px 11px;
+      border-radius: 9px;
+      transition: background 0.15s, color 0.15s;
+    }
+    .nav-links a:hover {
+      background: var(--accent-soft);
+      color: var(--accent-dark);
+    }
+    .menu-toggle {
+      display: none;
+      padding: 8px 12px;
+      font-size: 18px;
+      line-height: 1;
+    }
+
+    /* Canlı Duyuru Bandı (duyuru.json) */
+    #announcementWrap {
+      display: none;
+      margin-top: 18px;
+    }
+    .announcement-card {
+      background: linear-gradient(90deg, #eff6ff 0%, #ffffff 100%);
+      border: 1px solid #93c5fd;
+      border-left: 6px solid var(--accent);
+      border-bottom: 4px solid #93c5fd;
+      border-radius: var(--radius);
+      padding: 16px 20px;
+      box-shadow: var(--shadow-card);
+    }
+    .announcement-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .announcement-badge {
+      display: inline-block;
+      background: var(--accent);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 3px 9px;
       border-radius: 999px;
+      margin-bottom: 6px;
+      letter-spacing: 0.03em;
+    }
+    .announcement-title { font-size: 16px; font-weight: 800; color: var(--text); }
+    .announcement-msg { font-size: 14px; color: var(--text-soft); margin-top: 4px; }
+    .announcement-list {
+      margin-top: 8px;
+      padding-left: 20px;
+      font-size: 13px;
+      color: var(--text-soft);
+    }
+    .announcement-close {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 4px 10px;
+      cursor: pointer;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+
+    /* Bölümler ve Net Ayırıcılar */
+    section.block {
+      padding: 52px 0;
+      border-top: 2px solid var(--divider);
+    }
+    section.hero-block {
+      padding: 44px 0 52px;
+      border-top: none;
+    }
+    .section-head {
+      max-width: 720px;
+      margin-bottom: 28px;
+    }
+    .section-kicker {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--accent-dark);
+      background: var(--accent-soft);
+      border: 1px solid #bae6fd;
+      border-radius: 999px;
+      padding: 4px 12px;
       margin-bottom: 10px;
     }
-    h1 { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 6px; }
-    .sub { color: var(--muted); font-size: 14px; margin-bottom: 18px; }
-
-    .meta { margin-top: 14px; font-size: 12px; color: var(--muted); }
-
-    .notice {
-      display: none;
-      background: var(--warn-bg);
-      border: 1px solid var(--warn-border);
-      border-left: 5px solid var(--accent);
-      border-radius: 14px;
-      padding: 14px 16px;
-      margin-bottom: 16px;
-    }
-    .notice h3 { font-size: 15px; color: var(--accent-dark); margin-bottom: 4px; }
-    .notice p { font-size: 13.5px; color: var(--text); }
-
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 20px;
+    h1 {
+      font-size: clamp(28px, 4.2vw, 44px);
+      line-height: 1.15;
+      letter-spacing: -0.025em;
+      color: var(--text);
       margin-bottom: 14px;
-      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.04), 0 2px 0 #e2e8f0;
     }
-    .card h2 { font-size: 17px; font-weight: 800; margin-bottom: 10px; color: var(--text); }
-    .grid-feat {
+    h2 {
+      font-size: clamp(22px, 3vw, 30px);
+      line-height: 1.22;
+      letter-spacing: -0.02em;
+      color: var(--text);
+      margin-bottom: 8px;
+    }
+    .lead {
+      font-size: 16px;
+      color: var(--text-soft);
+      max-width: 640px;
+    }
+
+    /* Hero */
+    .hero-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      grid-template-columns: 1.18fr 0.82fr;
+      gap: 24px;
+      align-items: stretch;
+    }
+    .hero-card { padding: 30px; display: flex; flex-direction: column; justify-content: center; }
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 22px;
+    }
+    .pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 20px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--card-muted);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-soft);
+    }
+    .pill.live { background: var(--success-soft); border-color: #6ee7b7; color: #065f46; }
+
+    .hero-preview {
+      padding: 22px;
+      background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .preview-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--divider);
+      padding-bottom: 10px;
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--text);
+    }
+    .preview-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
       gap: 10px;
     }
-    .feat {
-      background: #f8fafc;
+    .mini-tile {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-bottom: 3px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 6px;
+      text-align: center;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .mini-tile .emo { display: block; font-size: 20px; margin-bottom: 4px; }
+    .release-box {
+      margin-top: auto;
+      background: #ffffff;
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 12px;
-      font-size: 13px;
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
     }
-    .feat strong { display: block; margin-bottom: 3px; color: var(--accent-dark); }
+    .release-box strong { display: block; font-size: 13px; color: var(--text); }
+    .release-box span { color: var(--text-muted); }
 
-    .steps { padding-left: 18px; font-size: 14px; color: var(--muted); }
-    .steps li { margin-bottom: 8px; }
-    .steps li strong { color: var(--text); }
+    /* Özellik Kartları */
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+    }
+    .feature-card {
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .feat-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: var(--accent-soft);
+      border: 1px solid #bae6fd;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 21px;
+    }
+    .feature-card h3 { font-size: 16px; color: var(--text); font-weight: 800; }
+    .feature-card p { font-size: 14px; color: var(--text-muted); }
 
-    .changelog { padding-left: 18px; font-size: 13.5px; color: var(--muted); }
-    .changelog li { margin-bottom: 5px; }
+    /* İnteraktif Modül Vitrini */
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .chip {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-bottom: 3px solid var(--border);
+      border-radius: 999px;
+      padding: 7px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-soft);
+      cursor: pointer;
+    }
+    .chip.active {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent-dark);
+      border-bottom-color: var(--accent-dark);
+    }
+    .module-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+      gap: 12px;
+    }
+    .mod-tile {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-bottom: 4px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 8px;
+      text-align: center;
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.15s ease;
+    }
+    .mod-tile:hover { transform: translateY(-2px); border-color: var(--accent); }
+    .mod-tile.active {
+      border-color: var(--accent);
+      border-bottom-color: var(--accent-dark);
+      background: var(--accent-soft);
+      box-shadow: 0 6px 14px rgba(2, 132, 199, 0.18);
+    }
+    .mod-badge {
+      width: 46px;
+      height: 46px;
+      margin: 0 auto 8px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      font-weight: 900;
+      font-size: 15px;
+      letter-spacing: -0.02em;
+      box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.18);
+    }
+    .mod-title { font-size: 13px; font-weight: 800; color: var(--text); }
+    .module-detail {
+      margin-top: 16px;
+      padding: 20px 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      flex-wrap: wrap;
+    }
+    .module-detail-main { flex: 1; min-width: 240px; }
+    .module-detail h3 { font-size: 18px; margin-bottom: 4px; }
+    .module-detail p { font-size: 14px; color: var(--text-soft); }
+    .tag {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--card-muted);
+      color: var(--text-soft);
+      margin-bottom: 6px;
+      margin-right: 6px;
+    }
+    .tag.cred { background: var(--success-soft); border-color: #6ee7b7; color: #065f46; }
 
-    footer { text-align: center; font-size: 12px; color: #64748b; margin-top: 20px; }
+    /* 3 Adımlı Kurulum */
+    .step-card { padding: 22px; position: relative; }
+    .step-num {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #fff;
+      font-weight: 900;
+      font-size: 16px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 12px;
+      border-bottom: 3px solid var(--accent-dark);
+    }
+    .step-card h3 { font-size: 17px; margin-bottom: 6px; }
+    .step-card p { font-size: 14px; color: var(--text-muted); }
+
+    .callout-warn {
+      margin-top: 18px;
+      padding: 15px 18px;
+      border-radius: 14px;
+      background: var(--warn-soft);
+      border: 1px solid #fcd34d;
+      border-left: 6px solid var(--warn);
+      color: #78350f;
+      font-size: 13.5px;
+    }
+
+    /* Planlar */
+    .plan-card {
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .plan-card.highlight {
+      border-color: var(--accent);
+      border-bottom-color: var(--accent-dark);
+      background: linear-gradient(180deg, #f0f9ff 0%, #ffffff 42%);
+    }
+    .plan-code {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--bg-alt);
+      color: var(--text-soft);
+      width: fit-content;
+    }
+    .plan-card.highlight .plan-code { background: var(--accent); color: #fff; }
+    .plan-card h3 { font-size: 19px; }
+    .plan-duration { font-size: 24px; font-weight: 900; color: var(--accent-dark); }
+    .plan-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 13.5px;
+      color: var(--text-soft);
+      margin-bottom: 8px;
+    }
+    .plan-list li::before { content: "✓ "; color: var(--success); font-weight: 900; }
+    .plan-card .btn { margin-top: auto; width: 100%; }
+
+    /* Self-Servis Sekmeli Portal */
+    .portal-card { padding: 24px; }
+    .tab-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 20px;
+      padding-bottom: 16px;
+      border-bottom: 2px solid var(--divider);
+    }
+    .tab-btn {
+      background: var(--card-muted);
+      color: var(--text-soft);
+      border: 1px solid var(--border);
+      border-bottom: 4px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 10px;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent-dark);
+      border-bottom-color: var(--accent-dark);
+    }
+    .form-panel { display: none; }
+    .form-panel.active { display: block; }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+    }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field.full { grid-column: 1 / -1; }
+    .field label { font-size: 13px; font-weight: 800; color: var(--text); }
+    .field small { font-size: 12px; color: var(--text-muted); }
+    .field input, .field textarea, .field select {
+      width: 100%;
+      padding: 11px 13px;
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      background: #ffffff;
+      color: var(--text);
+      font-size: 14px;
+    }
+    .field input:focus, .field textarea:focus, .field select:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.16);
+    }
+    .field textarea { min-height: 92px; resize: vertical; }
+    .check-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      font-size: 13px;
+      color: var(--text-soft);
+      margin-top: 6px;
+    }
+    .check-row input { width: 18px; height: 18px; margin-top: 2px; flex-shrink: 0; }
+    .form-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 18px;
+      align-items: center;
+    }
+    .result-box {
+      display: none;
+      margin-top: 18px;
+      padding: 16px 18px;
+      border-radius: 12px;
+      border: 1px solid #6ee7b7;
+      background: var(--success-soft);
+      color: #064e3b;
+      font-size: 13.5px;
+    }
+    .result-box.err {
+      border-color: #fca5a5;
+      background: var(--danger-soft);
+      color: #7f1d1d;
+    }
+    .result-box pre {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin: 10px 0;
+      font-size: 12.5px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+
+    /* SSS Akordeon */
+    .faq-list { display: flex; flex-direction: column; gap: 10px; }
+    .faq-item { overflow: hidden; }
+    .faq-q {
+      width: 100%;
+      background: #ffffff;
+      border: none;
+      padding: 17px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      text-align: left;
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .faq-q:hover { background: var(--card-muted); }
+    .faq-plus {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--accent-soft);
+      color: var(--accent-dark);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      font-weight: 900;
+      flex-shrink: 0;
+    }
+    .faq-a {
+      display: none;
+      padding: 0 20px 18px;
+      font-size: 14px;
+      color: var(--text-soft);
+      border-top: 1px solid var(--divider);
+      padding-top: 14px;
+    }
+    .faq-item.open .faq-a { display: block; }
+
+    /* Destek Kartları */
+    .support-card {
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .support-card p { font-size: 13.5px; color: var(--text-muted); }
+    .support-card .btn { margin-top: auto; }
+
+    /* Alt Bilgi */
+    footer {
+      border-top: 2px solid var(--divider);
+      background: #ffffff;
+      padding: 28px 0 38px;
+      margin-top: 18px;
+    }
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .footer-links button {
+      background: none;
+      border: none;
+      color: var(--accent-dark);
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+      padding: 4px 6px;
+    }
+    .footer-links button:hover { text-decoration: underline; }
+
+    /* Yasal Modal */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      background: rgba(15, 23, 42, 0.58);
+      padding: 20px;
+      align-items: center;
+      justify-content: center;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      width: 100%;
+      max-width: 680px;
+      max-height: 85vh;
+      overflow-y: auto;
+      padding: 24px;
+    }
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border-bottom: 2px solid var(--divider);
+      padding-bottom: 12px;
+      margin-bottom: 14px;
+    }
+    .modal-body { font-size: 14px; color: var(--text-soft); }
+    .modal-body h4 { color: var(--text); margin: 14px 0 6px; font-size: 15px; }
+    .modal-body ul { padding-left: 20px; margin-bottom: 10px; }
+
+    /* Hızlı Yardım Widget */
+    .help-fab {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      z-index: 150;
+      border-radius: 999px;
+      padding: 12px 18px;
+      box-shadow: 0 10px 26px rgba(2, 132, 199, 0.35);
+    }
+    .help-panel {
+      display: none;
+      position: fixed;
+      right: 18px;
+      bottom: 78px;
+      z-index: 150;
+      width: min(360px, calc(100vw - 36px));
+      max-height: 70vh;
+      overflow-y: auto;
+      padding: 16px;
+    }
+    .help-panel.open { display: block; }
+    .help-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 2px solid var(--divider);
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+    }
+    .help-q-list { display: flex; flex-direction: column; gap: 7px; }
+    .help-q-btn {
+      width: 100%;
+      text-align: left;
+      background: var(--card-muted);
+      border: 1px solid var(--border);
+      border-bottom: 3px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .help-q-btn:hover { border-color: var(--accent); background: var(--accent-soft); }
+    .help-answer {
+      background: var(--accent-soft);
+      border: 1px solid #bae6fd;
+      border-radius: 12px;
+      padding: 12px;
+      font-size: 13.5px;
+      color: var(--text);
+      margin-bottom: 10px;
+    }
+
+    @media (max-width: 960px) {
+      .hero-grid { grid-template-columns: 1fr; }
+      .grid-3 { grid-template-columns: repeat(2, 1fr); }
+      .grid-4 { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 720px) {
+      .nav-links { display: none; width: 100%; padding-top: 8px; border-top: 1px solid var(--divider); }
+      .nav-links.open { display: flex; flex-direction: column; align-items: stretch; }
+      .topbar-inner { flex-wrap: wrap; }
+      .menu-toggle { display: inline-flex; }
+      .grid-3, .grid-4, .form-grid, .tab-row { grid-template-columns: 1fr; }
+      .hero-card { padding: 22px; }
+      section.block { padding: 40px 0; }
+    }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <div id="noticeBox" class="notice">
-      <h3 id="noticeTitle">Duyuru</h3>
-      <p id="noticeMsg"></p>
-    </div>
 
-    <div class="hero">
-      <div class="badge">Google Play kapalı test</div>
-      <h1>Oscar</h1>
-      <p class="sub">Android Auto için Canlı TV, Afişli Sinema, Radyo ve 20+ Platform Kokpiti</p>
-      <p class="meta">Oscar yalnızca Google Play kapalı test kanalından yüklenir ve güncellenir.</p>
-    </div>
+  <!-- ÜST BAR -->
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="#top" title="Ana sayfaya dön">
+        <span class="brand-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <rect x="2.5" y="4.5" width="19" height="15" rx="4" stroke="#38bdf8" stroke-width="2.2" />
+            <path d="M10 9.2L15.8 12L10 14.8V9.2Z" fill="#ffffff" />
+          </svg>
+        </span>
+        <span class="brand-name">Oscar</span>
+      </a>
 
-    <div id="changelogCard" class="card" style="display:none;">
-      <h2>📢 Duyuru ayrıntıları</h2>
-      <ul id="changelogList" class="changelog"></ul>
-    </div>
+      <button type="button" class="btn btn-secondary btn-sm menu-toggle" id="btnMenuToggle" aria-label="Menüyü aç veya kapat" title="Navigasyon menüsü">☰</button>
 
-    <div class="card">
-      <h2>🚗 Öne Çıkan Özellikler</h2>
-      <div class="grid-feat">
-        <div class="feat"><strong>📺 Süper Hızlı Canlı TV</strong>250ms hızlı açılış, kanal logoları, kategori filtresi ve tam ekran kaydırmalı zapping.</div>
-        <div class="feat"><strong>🎬 Afişli Sinema & Radyo</strong>Film afiş ızgarası, tür filtresi ve 30+ hazır Türk radyo istasyonu.</div>
-        <div class="feat"><strong>🌐 20+ Platform & Temalar</strong>YouTube, Netflix, beIN, Disney+, 8 marka teması ve sürükle-bırak ana ekran.</div>
-        <div class="feat"><strong>📱 Google Play Store</strong>Uygulamayı Google Play üzerinden güvenli biçimde yükleyin ve güncelleyin.</div>
+      <nav class="nav-links" id="navLinks">
+        <a href="#ozellikler" title="Öne çıkan özellikleri gör">Özellikler</a>
+        <a href="#moduller" title="Uygulama modüllerini incele">Modüller</a>
+        <a href="#kurulum" title="3 adımlı kurulum rehberi">Kurulum</a>
+        <a href="#planlar" title="Lisans ve deneme seçenekleri">Lisans</a>
+        <a href="#portal" title="Deneme talebi, cihaz değiştirme ve anahtar kurtarma">Deneme &amp; Talep</a>
+        <a href="#sss" title="Sık sorulan sorular">SSS</a>
+        <a href="#destek" title="Destek kanalları">Destek</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- CANLI DUYURU BANDI (duyuru.json üzerinden otomatik yüklenir) -->
+    <div class="container" id="announcementWrap">
+      <div class="announcement-card">
+        <div class="announcement-head">
+          <div>
+            <span class="announcement-badge">📢 GÜNCEL DUYURU</span>
+            <div class="announcement-title" id="annTitle"></div>
+            <div class="announcement-msg" id="annMsg"></div>
+            <ul class="announcement-list" id="annList"></ul>
+          </div>
+          <button type="button" class="announcement-close" id="btnCloseAnn" title="Bu duyuruyu geçici olarak gizle">×</button>
+        </div>
       </div>
     </div>
 
-    <div class="card">
-      <h2>📋 Google Play ile Kurulum</h2>
-      <ol class="steps">
-        <li>Oscar'ı Google Play Store'dan yükleyin.</li>
-        <li>Uygulamayı açın ve Google hesabınızla e-posta adresinizi doğrulayın.</li>
-        <li>Android Auto ayarlarından Oscar'ı araç başlatıcısında etkinleştirin.</li>
-      </ol>
-    </div>
+    <!-- HERO -->
+    <section class="hero-block">
+      <div class="container hero-grid">
+        <div class="card-3d hero-card">
+          <span class="section-kicker">Android Auto Medya Merkezi</span>
+          <h1>Araç Ekranınızda Kesintisiz TV, YouTube ve Yayın Platformları</h1>
+          <p class="lead">
+            <strong><span class="brand-name">Oscar</span></strong>; root veya ek kutu gerekmeden telefonunuzu araç ekranında kapsamlı bir medya merkezine dönüştürür. Canlı TV (M3U), ayrı Xtream IPTV, afişli Filmler, sezon/bölüm düzenli Diziler, Canlı Radyo, YouTube ve popüler yayın platformları tek yerde.
+          </p>
 
-    <footer>Oscar • Android Auto medya merkezi</footer>
+          <div class="hero-actions">
+            <a href="#portal" class="btn btn-primary" data-open-tab="trial" title="Google Play hesabınızla 24 saatlik deneme erişimi isteyin">🚀 24 Saat Ücretsiz Deneme İste</a>
+            <a href="#kurulum" class="btn btn-secondary" title="3 adımlı kurulum rehberine git">📲 Kurulum Adımları</a>
+            <a id="heroApkBtn" href="https://github.com/oscar1907-fb/OscarMedya-Yayin/releases/latest" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" title="Doğrudan test APK indirmesi (otomatik güncelleme için Google Play önerilir)">⬇ Test APK</a>
+          </div>
+
+          <div class="pill-row">
+            <span class="pill live" id="latestVersionBadge" title="GitHub Releases üzerinden alınan en güncel sürüm">⏳ Sürüm kontrol ediliyor…</span>
+            <span class="pill" title="Yarım ekran ve tam ekran girişleri aynı pakette">🖥 Yarım &amp; Tam Ekran</span>
+            <span class="pill" title="Root erişimi veya harici adaptör gerektirmez">✅ Root Gerektirmez</span>
+            <span class="pill" title="İlk deneme cihaz başına 24 saat olarak sunucudan doğrulanır">⏱ 24 Saat Deneme</span>
+          </div>
+        </div>
+
+        <aside class="card-3d hero-preview" aria-label="Uygulama önizleme özeti">
+          <div class="preview-header">
+            <span>🚗 <span class="brand-name">Oscar</span> Ana Ekran Modülleri</span>
+            <span style="color:var(--accent-dark);">Android Auto</span>
+          </div>
+
+          <div class="preview-grid">
+            <div class="mini-tile" title="Canlı TV (M3U listeleri)"><span class="emo">📺</span>Canlı TV</div>
+            <div class="mini-tile" title="Ayrı Xtream IPTV hesap yönetimi"><span class="emo">🔑</span>IPTV</div>
+            <div class="mini-tile" title="YouTube, Music ve Kids"><span class="emo">▶</span>YouTube</div>
+            <div class="mini-tile" title="Afişli film kataloğu"><span class="emo">🎬</span>Filmler</div>
+            <div class="mini-tile" title="Sezon ve bölüm klasörlü diziler"><span class="emo">🗂</span>Diziler</div>
+            <div class="mini-tile" title="Canlı radyo ve ses dalgası"><span class="emo">📻</span>Radyo</div>
+            <div class="mini-tile" title="Netflix, Disney+, TOD, beIN, Exxen ve fazlası"><span class="emo">⭐</span>Platformlar</div>
+            <div class="mini-tile" title="Telefon ekranını araca yansıtma"><span class="emo">📲</span>Yansıtma</div>
+            <div class="mini-tile" title="GPS hız ve kokpit ekranı"><span class="emo">🧭</span>Özel Kokpit</div>
+          </div>
+
+          <div class="release-box">
+            <div>
+              <strong id="releaseTitleText">En Güncel Yayın Paketi</strong>
+              <span id="releaseMetaText">GitHub Releases üzerinden kontrol ediliyor…</span>
+            </div>
+            <a id="playQuickBtn" href="#portal" data-open-tab="trial" class="btn btn-success btn-sm" title="Google Play test bağlantısına veya deneme talep formuna git">Başla</a>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ÖZELLİKLER -->
+    <section class="block" id="ozellikler">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker">Neden Oscar?</span>
+          <h2>Araç İçi Kullanım İçin Tasarlanmış Öne Çıkan Özellikler</h2>
+          <p class="lead">Günlük sürüş ve park halinde kullanım kolaylığına göre sade, yüksek kontrastlı ve dokunmatik dostu bir yapı.</p>
+        </div>
+
+        <div class="grid-3">
+          <div class="card-3d feature-card" title="Android Auto'da hem bölünmüş ekran hem tam ekran seçeneği">
+            <div class="feat-icon">🖥️</div>
+            <h3>Yarım ve Tam Ekran Desteği</h3>
+            <p>Navigasyonun yanında <strong>Oscar</strong> (bölünmüş ekran) veya tüm ekranı kullanan <strong>Oscar Tam Ekran</strong> modundan dilediğinizi seçin.</p>
+          </div>
+          <div class="card-3d feature-card" title="Kişisel M3U listeleri ile Xtream IPTV abonelikleri birbirinden ayrıdır">
+            <div class="feat-icon">📡</div>
+            <h3>Canlı TV &amp; Ayrı Xtream IPTV</h3>
+            <p>Ücretsiz/kişisel M3U listeleri Canlı TV’de, sunucu-kullanıcı-şifre ile eklediğiniz Xtream hesapları ayrı IPTV Oynatıcı bölümünde düzenli durur.</p>
+          </div>
+          <div class="card-3d feature-card" title="Her Gmail profilinin şifre hatırlama ve favorileri ayrı saklanır">
+            <div class="feat-icon">👤</div>
+            <h3>Gmail Bazlı İzole Profiller</h3>
+            <p>Favori kanallar, listeler, tema ve platform şifre hatırlama kayıtları her kullanıcı profili için birbirinden tamamen ayrı tutulur.</p>
+          </div>
+          <div class="card-3d feature-card" title="Afişli filmler ve sezon-bölüm hiyerarşili diziler">
+            <div class="feat-icon">🎬</div>
+            <h3>Afişli Film &amp; Klasörlü Dizi</h3>
+            <p>Film arşivinde afişli ızgara ve tür filtresi; Diziler bölümünde ise Dizi → Sezon → Bölüm düzenli klasör yapısı sunar.</p>
+          </div>
+          <div class="card-3d feature-card" title="Direksiyon medya tuşlarıyla kanal, radyo ve video kontrolü">
+            <div class="feat-icon">🎛️</div>
+            <h3>Direksiyon Tuşları &amp; Araç Klavyesi</h3>
+            <p>İleri/geri ve oynat/duraklat tuşlarıyla kanal veya istasyon değiştirin; harici telefon klavyesine gerek kalmadan araç içi klavyeyi kullanın.</p>
+          </div>
+          <div class="card-3d feature-card" title="Çoklu tema, uygulama gizleme, ızgara boyutu ve sürükle-bırak sıralama">
+            <div class="feat-icon">🎨</div>
+            <h3>Tema, Sıralama &amp; Özelleştirme</h3>
+            <p>Açık ve koyu tema seçenekleri, 3D kart tasarımı, sürükle-bırak ana ekran sıralaması, ızgara boyutu ayarı ve kullanmadığınız modülleri gizleme.</p>
+          </div>
+          <div class="card-3d feature-card" title="Telefonunuzdaki video, müzik ve fotoğraflar">
+            <div class="feat-icon">🖼️</div>
+            <h3>Yerel Galeri Oynatıcı</h3>
+            <p>İnternet bağlantısı olmadan telefonunuzda kayıtlı video, ses ve fotoğrafları araç ekranında tam ekran ve yakınlaştırma seçenekleriyle açın.</p>
+          </div>
+          <div class="card-3d feature-card" title="Ekran yansıtma ve GPS tabanlı hız/kokpit ekranı">
+            <div class="feat-icon">📲</div>
+            <h3>Ekran Yansıtma &amp; Özel Kokpit</h3>
+            <p>Telefon ekranını canlı olarak araca yansıtın veya GPS konum izniyle Özel Kokpit web arayüzünü araç ekranında görüntüleyin.</p>
+          </div>
+          <div class="card-3d feature-card" title="Google Sheets tabanlı sunucu doğrulama ve sil-yükle korumalı deneme">
+            <div class="feat-icon">🛡️</div>
+            <h3>Cihaz Korumalı Lisans Sistemi</h3>
+            <p>24 saatlik deneme ve ücretli lisanslar sunucu saatiyle doğrulanır; iptal veya cihaz uyuşmazlığında erişim güvenli biçimde yönetilir.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- İNTERAKTİF MODÜLLER -->
+    <section class="block" id="moduller">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker">İçerik &amp; Uygulama Vitrini</span>
+          <h2>Modüle Tıklayın, Ne Yaptığını Görün</h2>
+          <p class="lead"><span class="brand-name">Oscar</span> içindeki tüm modüller kategoriye göre ayrılmıştır. Herhangi bir karta dokunarak detayını görebilirsiniz.</p>
+        </div>
+
+        <div class="filter-bar" id="moduleFilters">
+          <button type="button" class="chip active" data-cat="ALL" title="Tüm modülleri listele">Tümü (25)</button>
+          <button type="button" class="chip" data-cat="TV" title="TV, IPTV, film, dizi ve radyo modülleri">TV &amp; Medya</button>
+          <button type="button" class="chip" data-cat="PLATFORM" title="Video ve sosyal platform entegrasyonları">Yayın Platformları</button>
+          <button type="button" class="chip" data-cat="CAR" title="Tarayıcı, galeri, yansıtma ve kokpit araçları">Araç &amp; Yardımcılar</button>
+        </div>
+
+        <div class="module-grid" id="moduleGrid"></div>
+
+        <div class="card-3d module-detail" id="moduleDetailCard">
+          <div class="module-detail-main">
+            <div>
+              <span class="tag" id="modDetailCat">TV &amp; Medya</span>
+              <span class="tag cred" id="modDetailCred" style="display:none;">🔑 Profil Bazlı Şifre Hatırlama</span>
+            </div>
+            <h3 id="modDetailTitle">Canlı TV</h3>
+            <p id="modDetailDesc">M3U listelerinizi yönetip kategorilere ayırarak favori kanallarınızı hızlı geçişle izleyin.</p>
+          </div>
+          <a href="#portal" data-open-tab="trial" class="btn btn-primary btn-sm" title="Deneme talebi formuna git">24 Saat Deneme Al</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3 ADIMDA KURULUM -->
+    <section class="block" id="kurulum">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker">Kurulum Rehberi</span>
+          <h2>3 Adımda Araç Ekranında</h2>
+          <p class="lead">Root, kablo hilesi veya karmaşık kurulum aracı gerekmeden dakikalar içinde kullanıma hazır.</p>
+        </div>
+
+        <div class="grid-3">
+          <div class="card-3d step-card" title="1. adım: Play Store e-posta kaydı">
+            <div class="step-num">1</div>
+            <h3>Deneme / Test Erişimi İsteyin</h3>
+            <p>Aşağıdaki formdan <strong>Google Play Store’da kullandığınız Gmail adresini</strong> gönderin. Test listesine eklendiğinizde size kurulum bağlantısı iletilir.</p>
+          </div>
+          <div class="card-3d step-card" title="2. adım: Google Play üzerinden kurulum">
+            <div class="step-num">2</div>
+            <h3>Google Play’den İndirin</h3>
+            <p>Gelen davet bağlantısını telefonunuzda test Gmail hesabınız seçili haldeyken açın ve <strong>Oscar</strong> uygulamasını doğrudan Play Store’dan yükleyin.</p>
+          </div>
+          <div class="card-3d step-card" title="3. adım: Android Auto bağlantısı">
+            <div class="step-num">3</div>
+            <h3>Araca Bağlayın ve Başlayın</h3>
+            <p>Telefonu araca bağladığınızda Android Auto başlatıcısında <strong>Oscar</strong> ve <strong>Oscar Tam Ekran</strong> görünür. İlk açılışta 24 saatlik denemeniz başlar.</p>
+          </div>
+        </div>
+
+        <div class="callout-warn">
+          <strong>⚠ Kurulum Kaynağı Notu:</strong> Otomatik güncelleme ve sabit cihaz kimliği için <strong>Google Play Store</strong> test bağlantısı üzerinden kurulum yapılması önerilir. Aynı telefonda bir kez doğrudan <code>Oscar.apk</code>, bir kez Play Store sürümü kurulursa imza farkı nedeniyle Android farklı cihaz kimliği üretebilir. <em>Sürüş güvenliği için video oynatımı yalnızca park halinde ve yolcular için kullanılmalıdır.</em>
+        </div>
+      </div>
+    </section>
+
+    <!-- LİSANS & DENEME PLANLARI -->
+    <section class="block" id="planlar">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker">Lisans Seçenekleri</span>
+          <h2>Önce Deneyin, Memnun Kalırsanız Etkinleştirin</h2>
+          <p class="lead">Uygulamadaki tüm plan kodları sunucu doğrulamalıdır. Güncel fiyat ve ödeme bilgisi için destek kanalından iletişime geçebilirsiniz.</p>
+        </div>
+
+        <div class="grid-4">
+          <div class="card-3d plan-card" title="Cihaz başına bir kez sunulan 24 saatlik deneme">
+            <span class="plan-code">DENEME</span>
+            <h3>Ücretsiz Deneme</h3>
+            <div class="plan-duration">24 Saat</div>
+            <ul class="plan-list">
+              <li>Tüm modüllere erişim</li>
+              <li>Cihaz başına bir kez tanımlanır</li>
+              <li>Sunucu saatiyle doğrulanır</li>
+              <li>Sil-yükle ile sıfırlanmaz</li>
+            </ul>
+            <a href="#portal" data-open-tab="trial" class="btn btn-secondary btn-sm" title="Deneme talebi oluştur">Deneme İste</a>
+          </div>
+
+          <div class="card-3d plan-card" title="30 günlük aylık lisans planı">
+            <span class="plan-code">MO01</span>
+            <h3>Aylık Lisans</h3>
+            <div class="plan-duration">30 Gün</div>
+            <ul class="plan-list">
+              <li>Tek cihaz eşleşmesi</li>
+              <li>Canlı geri sayım göstergesi</li>
+              <li>Tüm güncellemeler dahil</li>
+              <li>24 saat çevrimdışı tolerans</li>
+            </ul>
+            <a href="#destek" class="btn btn-secondary btn-sm" title="Aylık lisans fiyatı için iletişime geç">Fiyat Sor</a>
+          </div>
+
+          <div class="card-3d plan-card" title="365 günlük senelik lisans planı">
+            <span class="plan-code">YR01</span>
+            <h3>Senelik Lisans</h3>
+            <div class="plan-duration">365 Gün</div>
+            <ul class="plan-list">
+              <li>Tek cihaz eşleşmesi</li>
+              <li>Canlı geri sayım göstergesi</li>
+              <li>Tüm güncellemeler dahil</li>
+              <li>Öncelikli cihaz taşıma desteği</li>
+            </ul>
+            <a href="#destek" class="btn btn-secondary btn-sm" title="Senelik lisans fiyatı için iletişime geç">Fiyat Sor</a>
+          </div>
+
+          <div class="card-3d plan-card highlight" title="Tek seferlik ömür boyu kullanım planı">
+            <span class="plan-code">UNL1 • EN ÇOK TERCİH EDİLEN</span>
+            <h3>Sınırsız Lisans</h3>
+            <div class="plan-duration">Ömür Boyu</div>
+            <ul class="plan-list">
+              <li>Abonelik veya yenileme yok</li>
+              <li>Tüm yeni sürümler dahil</li>
+              <li>Gmail + cihaz eşleşmeli koruma</li>
+              <li>Hızlı teknik destek</li>
+            </ul>
+            <a href="#destek" class="btn btn-primary btn-sm" title="Sınırsız lisans için iletişime geç">Lisans Talep Et</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SELF-SERVİS PORTAL (Deneme Talebi, Cihaz Değiştir, Anahtarımı Unuttum) -->
+    <section class="block" id="portal">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker">Self-Servis İşlemler</span>
+          <h2>Deneme Talebi, Cihaz Değiştirme ve Anahtar Kurtarma</h2>
+          <p class="lead">Bilgilerinizi doldurup tek tıkla düzenli talep oluşturun; oluşturulan talep hem kopyalanabilir hem doğrudan e-posta olarak gönderilebilir.</p>
+        </div>
+
+        <div class="card-3d portal-card">
+          <div class="tab-row" role="tablist">
+            <button type="button" class="tab-btn active" data-tab="trial" role="tab" aria-selected="true" title="Google Play test listesi ve 24 saatlik deneme talebi">🎁 24 Saat Deneme Talebi</button>
+            <button type="button" class="tab-btn" data-tab="device" role="tab" aria-selected="false" title="Telefon değiştirdiğinizde lisans taşıma talebi">📱 Cihaz Değiştir</button>
+            <button type="button" class="tab-btn" data-tab="forgot" role="tab" aria-selected="false" title="Kayıp lisans anahtarını yeniden isteme">🔑 Lisansımı Unuttum</button>
+          </div>
+
+          <!-- TAB 1: DENEME TALEBİ -->
+          <form class="form-panel active" id="formTrial" novalidate>
+            <div class="form-grid">
+              <div class="field">
+                <label for="trialEmail">Google Play Gmail Adresiniz *</label>
+                <input id="trialEmail" type="email" required placeholder="ornek@gmail.com" autocomplete="email" />
+                <small>Play Store uygulamasında oturum açık olan hesabı yazın.</small>
+              </div>
+              <div class="field">
+                <label for="trialPhone">Telefon Modeli &amp; Android Sürümü</label>
+                <input id="trialPhone" type="text" placeholder="Örn: Samsung S24 / Xiaomi 13 — Android 15" />
+                <small>Uyumluluk kontrolü için yardımcı olur.</small>
+              </div>
+              <div class="field">
+                <label for="trialCar">Araç Marka / Ekran Tipi</label>
+                <input id="trialCar" type="text" placeholder="Örn: VW Golf 8, orijinal ekran" />
+              </div>
+              <div class="field">
+                <label for="trialSource">Bizi Nereden Duydunuz?</label>
+                <select id="trialSource">
+                  <option value="Tavsiye">Arkadaş / Tavsiye</option>
+                  <option value="YouTube">YouTube</option>
+                  <option value="Instagram">Instagram / Sosyal Medya</option>
+                  <option value="Google">Google Arama</option>
+                  <option value="Telegram">Telegram / WhatsApp Grubu</option>
+                  <option value="Diğer">Diğer</option>
+                </select>
+              </div>
+              <div class="field full">
+                <label class="check-row">
+                  <input type="checkbox" id="trialConfirm" required />
+                  <span>Uygulamanın park halinde ve yolcu kullanımı için tasarlandığını, deneme hakkının cihaz başına 24 saat olduğunu anlıyorum.</span>
+                </label>
+              </div>
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary" title="Deneme talebini hazırla ve gönder">✅ Deneme Talebi Oluştur</button>
+              <button type="button" class="btn btn-secondary" id="btnCheckTrialStatus" title="Mevcut başvuru durumunu sorgula">🔎 Durum Sorgula</button>
+            </div>
+            <div class="result-box" id="resTrial"></div>
+          </form>
+
+          <!-- TAB 2: CİHAZ DEĞİŞTİR -->
+          <form class="form-panel" id="formDevice" novalidate>
+            <div class="form-grid">
+              <div class="field">
+                <label for="devEmail">Lisansa Kayıtlı Gmail Adresiniz *</label>
+                <input id="devEmail" type="email" required placeholder="ornek@gmail.com" />
+              </div>
+              <div class="field">
+                <label for="devKey">Lisans Anahtarınız (Varsa)</label>
+                <input id="devKey" type="text" placeholder="ABOX-UNL1-XXXX-XXXX-XXXX" />
+              </div>
+              <div class="field">
+                <label for="devOldId">Eski Cihaz Kimliği (Biliyorsanız)</label>
+                <input id="devOldId" type="text" placeholder="CAR-XXXX-XXXX" />
+              </div>
+              <div class="field">
+                <label for="devNewId">Yeni Cihaz Kimliği *</label>
+                <input id="devNewId" type="text" required placeholder="CAR-XXXX-XXXX" />
+                <small>Oscar → Ayarlar → Lisans &amp; Hesap ekranında yazar.</small>
+              </div>
+              <div class="field full">
+                <label for="devNote">Kısa Açıklama</label>
+                <textarea id="devNote" placeholder="Örn: Telefon değiştirdim / fabrika ayarlarına döndüm."></textarea>
+              </div>
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary" title="Cihaz taşıma talebini hazırla">📲 Cihaz Değiştirme Talebi Oluştur</button>
+            </div>
+            <div class="result-box" id="resDevice"></div>
+          </form>
+
+          <!-- TAB 3: LİSANSIMI UNUTTUM -->
+          <form class="form-panel" id="formForgot" novalidate>
+            <div class="form-grid">
+              <div class="field">
+                <label for="forgotEmail">Satın Almada Kullandığınız Gmail *</label>
+                <input id="forgotEmail" type="email" required placeholder="ornek@gmail.com" />
+              </div>
+              <div class="field">
+                <label for="forgotDevice">Mevcut Cihaz Kimliği (İsteğe Bağlı)</label>
+                <input id="forgotDevice" type="text" placeholder="CAR-XXXX-XXXX" />
+              </div>
+              <div class="field full">
+                <label for="forgotNote">Ek Bilgi (Satın Alma Tarihi / Ad Soyad)</label>
+                <textarea id="forgotNote" placeholder="Doğrulamayı hızlandırmak için hatırladığınız bilgileri yazın."></textarea>
+              </div>
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary" title="Anahtar kurtarma talebini hazırla">🔑 Anahtar Kurtarma Talebi Oluştur</button>
+            </div>
+            <div class="result-box" id="resForgot"></div>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- SIK SORULAN SORULAR (SSS) -->
+    <section class="block" id="sss">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker">Merak Edilenler</span>
+          <h2>Sık Sorulan Sorular (SSS)</h2>
+          <p class="lead">Kurulum, çift simge, deneme süresi ve lisanslama hakkında en sık karşılaşılan sorular ve çözümleri.</p>
+        </div>
+
+        <div class="faq-list" id="faqList"></div>
+      </div>
+    </section>
+
+    <!-- DESTEK -->
+    <section class="block" id="destek">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker">İletişim &amp; Yardım</span>
+          <h2>Destek Kanalları</h2>
+          <p class="lead">Kurulum, test daveti, lisans satın alma veya cihaz taşıma için doğrudan ulaşabilirsiniz.</p>
+        </div>
+
+        <div class="grid-3" id="supportCardsGrid">
+          <div class="card-3d support-card" title="E-posta ile doğrudan destek">
+            <div class="feat-icon">✉️</div>
+            <h3>E-Posta Desteği</h3>
+            <p>Deneme talebi, lisans fiyatı, cihaz taşıma ve teknik destek için en doğrudan kanal: <strong>osmantopuz92fb@gmail.com</strong></p>
+            <a href="mailto:osmantopuz92fb@gmail.com?subject=Oscar%20Destek%20Talebi" class="btn btn-primary btn-sm" title="E-posta uygulamanızı aç">E-Posta Gönder</a>
+          </div>
+
+          <div class="card-3d support-card" id="extraChannelCard" title="Anlık yardım ve sık sorulan sorular">
+            <div class="feat-icon">💬</div>
+            <h3>Hızlı Yardım Asistanı</h3>
+            <p>Sağ alttaki <strong>Hızlı Yardım</strong> butonundan kurulum, lisans ve Android Auto sorunlarının adım adım çözümlerine anında ulaşın.</p>
+            <button type="button" class="btn btn-secondary btn-sm" id="btnOpenHelpFromCard" title="Hızlı yardım penceresini aç">Hızlı Yardımı Aç</button>
+          </div>
+
+          <div class="card-3d support-card" title="Resmi sürüm dosyaları ve duyurular">
+            <div class="feat-icon">📦</div>
+            <h3>Sürüm &amp; İndirme Portalı</h3>
+            <p>En güncel yayın notlarına ve test APK paketine doğrudan <strong>OscarMedya-Yayin</strong> sürüm sayfasından ulaşabilirsiniz.</p>
+            <a id="supportReleaseLink" href="https://github.com/oscar1907-fb/OscarMedya-Yayin/releases/latest" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm" title="GitHub Releases sayfasını aç">Sürümleri Gör</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ALT BİLGİ -->
+  <footer>
+    <div class="container footer-inner">
+      <div>
+        <strong><span class="brand-name">Oscar</span></strong> — Android Auto Medya Merkezi • © <span id="yearText">2026</span>
+      </div>
+      <div class="footer-links">
+        <button type="button" data-legal="privacy" title="Gizlilik politikasını oku">Gizlilik Politikası</button>
+        <button type="button" data-legal="terms" title="Kullanım koşullarını oku">Kullanım Koşulları</button>
+        <button type="button" data-legal="refund" title="İade koşullarını oku">İade Politikası</button>
+        <a href="#portal" data-open-tab="device" style="padding:4px 6px;font-weight:700;" title="Cihaz değiştirme formuna git">Cihaz Değiştir</a>
+        <a href="#portal" data-open-tab="forgot" style="padding:4px 6px;font-weight:700;" title="Anahtar kurtarma formuna git">Anahtarımı Unuttum</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- YASAL BİLGİ MODALI -->
+  <div class="modal-backdrop" id="legalModal" role="dialog" aria-modal="true" aria-labelledby="legalModalTitle">
+    <div class="card-3d modal-card">
+      <div class="modal-head">
+        <h3 id="legalModalTitle">Bilgilendirme</h3>
+        <button type="button" class="btn btn-secondary btn-sm" id="btnCloseLegal" title="Pencereyi kapat">×</button>
+      </div>
+      <div class="modal-body" id="legalModalBody"></div>
+    </div>
   </div>
+
+  <!-- HIZLI YARDIM WİDGET -->
+  <div class="card-3d help-panel" id="helpPanel" aria-label="Hızlı Yardım">
+    <div class="help-head">
+      <strong>💬 Hızlı Yardım</strong>
+      <button type="button" class="announcement-close" id="btnCloseHelp" title="Yardım penceresini kapat">×</button>
+    </div>
+    <div id="helpContent"></div>
+  </div>
+  <button type="button" class="btn btn-primary help-fab" id="btnHelpFab" title="Sık sorulan konulara hızlı ulaş">💬 Hızlı Yardım</button>
 
   <script>
     (function () {
+      "use strict";
+
+      // =========================================================
+      // İSTEĞE BAĞLI YAYIN BAĞLANTILARI
+      // (İleride Play Store davet linki, WhatsApp, Telegram veya
+      //  ayrı bir başvuru Apps Script URL'si eklemek istersen yalnızca
+      //  aşağıdaki boş tırnakları doldurman yeterlidir.)
+      // =========================================================
+      var SITE_CONFIG = {
+        appNameFallback: "Oscar",
+        repoOwner: "oscar1907-fb",
+        repoName: "OscarMedya-Yayin",
+        supportEmail: "osmantopuz92fb@gmail.com",
+        playStoreTestUrl: "",
+        whatsappNumber: "",
+        telegramUrl: "",
+        portalApiUrl: ""
+      };
+
+      var MODULES = [
+        { id: "youtube", name: "YouTube", cat: "PLATFORM", catLabel: "Yayın Platformu", color: "#dc2626", icon: "▶", cred: false, desc: "Araç ekranına uyumlu web deneyimiyle YouTube videolarını arayın ve izleyin." },
+        { id: "ytmusic", name: "YT Music", cat: "PLATFORM", catLabel: "Yayın Platformu", color: "#e11d48", icon: "♪", cred: false, desc: "YouTube Music çalma listelerinize ve mix önerilerinize tek dokunuşla ulaşın." },
+        { id: "ytkids", name: "YouTube Kids", cat: "PLATFORM", catLabel: "Yayın Platformu", color: "#ea580c", icon: "KID", cred: false, desc: "Yolculuklarda çocuklar için ayrılmış içerik akışı." },
+        { id: "tv", name: "Canlı TV", cat: "TV", catLabel: "TV & Medya", color: "#0284c7", icon: "TV", cred: false, desc: "M3U listelerinizi yönetin, kategorilere göre filtreleyin, favorilerinizi üstte tutun ve hızlı kanal değiştirin." },
+        { id: "iptv", name: "IPTV Oynatıcı", cat: "TV", catLabel: "TV & Medya", color: "#0369a1", icon: "IP", cred: false, desc: "Sunucu, kullanıcı adı ve şifre ile eklediğiniz Xtream IPTV aboneliklerini Canlı TV’den tamamen ayrı alanda izleyin." },
+        { id: "films", name: "Filmler", cat: "TV", catLabel: "TV & Medya", color: "#7c3aed", icon: "🎬", cred: false, desc: "Afişli film ızgarası, tür filtresi ve arama desteğiyle sinema arşivine erişin." },
+        { id: "series", name: "Diziler", cat: "TV", catLabel: "TV & Medya", color: "#db2777", icon: "🗂", cred: false, desc: "Dizi → Sezon → Bölüm düzenli klasör yapısıyla bölümler arasında rahatça gezinin." },
+        { id: "radio", name: "Radyo", cat: "TV", catLabel: "TV & Medya", color: "#0891b2", icon: "📻", cred: false, desc: "Renkli istasyon kartları, favoriler ve hareketli ses dalgası eşliğinde canlı radyo dinleyin." },
+        { id: "netflix", name: "Netflix", cat: "PLATFORM", catLabel: "Yayın Platformu", color: "#111827", icon: "N", cred: true, desc: "Kendi hesabınızla giriş yapın; profil bazlı Beni Hatırla desteğiyle hızlı erişim sağlayın." },
+        { id: "bein", name: "beIN CONNECT", cat: "PLATFORM", catLabel: "Yayın Platformu", color: "#6d28d9", icon: "bC", cred: true, desc: "beIN CONNECT üyeliğinizle web arayüzüne hızlıca bağlanın." },
+        { id: "tod", name: "TOD", cat: "PLATFORM", catLabel: "Yayın Platformu", color: "#d97706", icon: "TOD", cred: true, desc: "TOD hesabınızı açın ve içeriklere doğrudan araç ekranından erişin." },
+        { id: "disney", name: "Disney+", cat: "PLATFORM", catLabel: "Yayın Platformu", color: "#1d4ed8", icon: "D+", cred: true, desc: "Disney+ abonelik girişinizle dizi ve filmleri izleyin." },
+        { id: "prime", name: "Prime Video", cat: "PLATFORM", catLabel: "Yayın Platformu", color: "#0e7490", icon: "PV", cred: true, desc: "Amazon Prime Video kütüphanesine profil izole girişle ulaşın." },
+        { id: "hbomax", name: "HBO Max", cat: "PLATFORM", catLabel: "Yayın Platformu", color: "#312e81", icon: "MAX", cred: true, desc: "HBO Max hesabınızla doğrudan oturum açın." },
+        { id: "exxen", name: "Exxen", cat: "PLATFORM", catLabel: "Yayın Platformu", color: "#ca8a04", icon: "EX", cred: true, desc: "Exxen dizi, program ve spor yayınlarına üyeliğinizle giriş yapın." },
+        { id: "puhutv", name: "puhutv", cat: "PLATFORM", catLabel: "Yayın Platformu", color: "#1f2937", icon: "pT", cred: true, desc: "puhutv web arayüzüne tek dokunuşla erişin." },
+        { id: "gain", name: "GAİN", cat: "PLATFORM", catLabel: "Yayın Platformu", color: "#be123c", icon: "GN", cred: true, desc: "GAİN içeriklerine kendi hesabınızla bağlanın." },
+        { id: "mubi", name: "MUBI", cat: "PLATFORM", catLabel: "Yayın Platformu", color: "#1e1b4b", icon: "MB", cred: true, desc: "Seçkin sinema platformu MUBI hesabınızı doğrudan açın." },
+        { id: "facebook", name: "Facebook", cat: "PLATFORM", catLabel: "Sosyal & Spor", color: "#2563eb", icon: "f", cred: true, desc: "Mobil uyumlu Facebook arayüzüne erişin." },
+        { id: "instagram", name: "Instagram", cat: "PLATFORM", catLabel: "Sosyal & Spor", color: "#c026d3", icon: "IG", cred: true, desc: "Instagram hesabınıza giriş yapıp içeriklere göz atın." },
+        { id: "mackolik", name: "Maçkolik", cat: "PLATFORM", catLabel: "Sosyal & Spor", color: "#16a34a", icon: "M", cred: true, desc: "Canlı skor ve fikstür takibi için temizlenmiş Maçkolik web ekranı." },
+        { id: "chrome", name: "Google Chrome", cat: "CAR", catLabel: "Araç & Yardımcılar", color: "#0284c7", icon: "🌐", cred: false, desc: "Adres çubuklu web tarayıcısı ve araç içi özel klavyeyle dilediğiniz siteye gidin." },
+        { id: "gallery", name: "Galeri", cat: "CAR", catLabel: "Araç & Yardımcılar", color: "#ea580c", icon: "🖼", cred: false, desc: "Telefonunuzdaki video, ses ve fotoğrafları internet gerekmeden araç ekranında açın." },
+        { id: "mirror", name: "Ekran Yansıtma", cat: "CAR", catLabel: "Araç & Yardımcılar", color: "#0d9488", icon: "📲", cred: false, desc: "Telefonunuzun ekranını onayınızla araç ekranına canlı olarak yansıtın." },
+        { id: "kokpit", name: "Özel Kokpit", cat: "CAR", catLabel: "Araç & Yardımcılar", color: "#059669", icon: "🧭", cred: false, desc: "GPS konum izniyle çalışan özel kokpit / hız arayüzünü araç ekranında görüntüleyin." }
+      ];
+
+      var FAQS = [
+        {
+          q: "Oscar nedir, hangi telefon ve araçlarda çalışır?",
+          a: "Oscar; Android Auto destekleyen araç ekranları için geliştirilmiş medya ve yayın merkezidir. Android 8.0 ve üzeri telefonlarda çalışır, root veya harici kutu gerektirmez."
+        },
+        {
+          q: "Sürüş sırasında video izlemek serbest mi?",
+          a: "Hayır. Güvenlik ve trafik kuralları gereği video oynatma özellikleri yalnızca araç park halindeyken veya yolcular tarafından kullanılmalıdır. Sürücü dikkatini yoldan ayırmamalıdır."
+        },
+        {
+          q: "Google Play üzerinden mi yoksa APK ile mi kurmalıyım?",
+          a: "Otomatik güncellemeler ve sabit cihaz kimliği için Google Play Store test bağlantısıyla kurulum önerilir. Aynı telefonda bir kez doğrudan APK, bir kez Play Store sürümü kurulursa imza farkından dolayı cihaz kimliği değişebilir."
+        },
+        {
+          q: "Oscar ve Oscar Tam Ekran arasındaki fark nedir? Biri görünmüyorsa ne yapmalıyım?",
+          a: "Oscar bölünmüş (yarım) ekran modunu, Oscar Tam Ekran ise ekranı geniş kullanan navigasyon yüzeyini açar. İkincisi görünmüyorsa telefonda Android Auto → Başlatıcıyı özelleştirme ekranındaki 'Gizli Uygulamalar' bölümünü O harfine kadar kaydırıp kutucuğunu işaretleyin."
+        },
+        {
+          q: "Play Store’da 'Öğe bulunamadı' veya 'indirilemiyor' hatası alırsam ne yapmalıyım?",
+          a: "Play Store’un sağ üst profil simgesinden test listesine ekli Gmail hesabının seçili olduğunu kontrol edin. Wi-Fi’ye geçin, Play Store önbelleğini temizleyin ve telefonda eski bir elle kurulmuş Oscar APK kalıntısı varsa tamamen kaldırıp davet bağlantısından tekrar deneyin."
+        },
+        {
+          q: "Uygulamayı silip tekrar yüklersem 24 saatlik deneme sıfırlanır mı?",
+          a: "Hayır. Deneme süresi cihaz kimliğiyle (CAR-XXXX-XXXX) sunucu tarafında kayıt altına alınır. Silip yeniden kurduğunuzda sayaç sıfırdan başlamaz; kalan süre varsa oradan devam eder."
+        },
+        {
+          q: "Telefonumu değiştirdim, lisansımı yeni cihaza taşıyabilir miyim?",
+          a: "Evet. Yukarıdaki 'Cihaz Değiştir' sekmesinden kayıtlı Gmail adresinizi ve yeni telefonunuzdaki CAR-XXXX-XXXX cihaz kimliğini gönderdiğinizde kontrol sonrası taşıma talebiniz işleme alınır."
+        },
+        {
+          q: "Lisans anahtarımı kaybettim, nasıl geri alabilirim?",
+          a: "'Lisansımı Unuttum' sekmesinden satın almada kullandığınız Gmail adresini iletin; sunucu kayıtlarınız doğrulandıktan sonra anahtarınız yeniden gönderilir."
+        },
+        {
+          q: "Canlı TV (M3U) ile IPTV Oynatıcı (Xtream) arasındaki fark nedir?",
+          a: "Canlı TV bölümü standart M3U liste adresleri içindir. IPTV Oynatıcı ise sunucu adresi, kullanıcı adı ve şifre ile eklediğiniz kişisel Xtream abonelikleriniz için ayrı olarak çalışır."
+        },
+        {
+          q: "İnternet olmadan çalışır mı?",
+          a: "Galeri modülündeki yerel video, müzik ve fotoğraflar internet gerekmeden açılır. Canlı TV, IPTV, Radyo, YouTube ve yayın platformları için internet bağlantısı gerekir."
+        }
+      ];
+
+      var QUICK_HELP = [
+        { q: "Aracımda çalışır mı?", a: "Aracınızda Android Auto varsa ve telefonunuz Android 8.0+ ise büyük olasılıkla çalışır. 24 saat ücretsiz denemeyle kendi aracınızda test edebilirsiniz." },
+        { q: "Nasıl satın alırım / fiyat nedir?", a: "Aylık (MO01), Senelik (YR01) ve Sınırsız (UNL1) seçenekleri vardır. Güncel fiyat bilgisi için Destek bölümünden e-posta gönderebilirsiniz." },
+        { q: "Lisansımı nasıl etkinleştiririm?", a: "Oscar içinde Ayarlar → Lisans & Hesap ekranına size tanımlanan Gmail adresini ve ABOX-... formatındaki lisans anahtarını girip Etkinleştir’e basın." },
+        { q: "Telefon değiştirdim", a: "Sayfadaki 'Cihaz Değiştir' sekmesinden kayıtlı Gmail adresiniz ve yeni telefondaki CAR-... cihaz kimliğiyle talep oluşturun." },
+        { q: "İki simge görünmüyor", a: "Telefonda Android Auto → Başlatıcıyı özelleştirme → Gizli Uygulamalar listesinde 'Oscar' ve 'Oscar Tam Ekran' kutularının işaretli olduğunu kontrol edin." },
+        { q: "Deneme süresi nasıl işler?", a: "İlk kurulumda cihaz başına bir kez 24 saatlik deneme tanımlanır. Uygulamayı silip yüklemek süreyi sıfırlamaz." }
+      ];
+
+      var LEGAL = {
+        privacy: {
+          title: "Gizlilik Politikası",
+          html: "<h4>Toplanan Veriler</h4><p>Oscar yalnızca lisans doğrulama, deneme süresi kontrolü ve teknik destek amacıyla sınırlı verileri işler:</p><ul><li>Lisans için girdiğiniz Gmail adresi</li><li>Cihaz kimliğinin SHA-256 ile özetlenmiş hali (<code>CAR-XXXX-XXXX</code>)</li><li>Uygulama sürümü ve temel cihaz modeli bilgisi (telemetri/uyumluluk)</li></ul><h4>Profil İzolasyonu ve Paylaşım</h4><p>Favorileriniz, M3U/Xtream listeleriniz ve platform şifre hatırlama kayıtlarınız cihazınızda aktif profile göre yerel olarak ayrılır. Kişisel verileriniz üçüncü taraf reklam ağlarına satılmaz.</p><h4>İletişim</h4><p>Veri kaldırma veya gizlilik talepleriniz için: <strong>" + SITE_CONFIG.supportEmail + "</strong></p>"
+        },
+        terms: {
+          title: "Kullanım Koşulları",
+          html: "<h4>Sürüş Güvenliği</h4><p>Video oynatma ve tarayıcı modülleri yalnızca araç park halindeyken veya yolcuların kullanımı içindir. Trafik kurallarına uymak kullanıcının sorumluluğundadır.</p><h4>Üçüncü Taraf İçerikler</h4><p>Oscar bir medya oynatıcı arayüzüdür; kullanıcıların eklediği M3U/Xtream listeleri ve giriş yapılan üçüncü taraf platformların (YouTube, Netflix vb.) içerik ve abonelik koşullarından ilgili servis ve kullanıcı sorumludur.</p><h4>Lisans Kullanımı</h4><p>Lisans anahtarları tanımlanan Gmail ve tek cihazla eşleşir; izinsiz paylaşım veya kötüye kullanım halinde anahtar iptal edilebilir.</p>"
+        },
+        refund: {
+          title: "İade Politikası",
+          html: "<h4>Önce 24 Saat Ücretsiz Deneme</h4><p>Satın alma öncesinde uygulamanın kendi telefon ve aracınızda beklentinizi karşıladığından emin olmanız için <strong>24 saatlik ücretsiz deneme</strong> sunulmaktadır.</p><h4>Teknik Sorun ve İade Talepleri</h4><p>Lisans etkinleştirildikten sonra cihaz veya araç uyumluluğu nedeniyle çözülemeyen teknik bir aksaklık yaşarsanız, destek e-posta adresi (<strong>" + SITE_CONFIG.supportEmail + "</strong>) üzerinden cihaz kimliğiniz ve açıklama ile başvurabilirsiniz.</p>"
+        }
+      };
+
+      function setBrandName(name) {
+        var clean = String(name || SITE_CONFIG.appNameFallback).trim();
+        if (!clean) return;
+        document.title = clean + " — Android Auto Canlı TV, YouTube ve Medya Merkezi";
+        document.querySelectorAll(".brand-name").forEach(function (el) {
+          el.textContent = clean;
+        });
+      }
+
+      // Yıl
+      document.getElementById("yearText").textContent = String(new Date().getFullYear());
+
+      // Mobil menü
+      var menuBtn = document.getElementById("btnMenuToggle");
+      var navLinks = document.getElementById("navLinks");
+      menuBtn.addEventListener("click", function () {
+        navLinks.classList.toggle("open");
+      });
+      navLinks.addEventListener("click", function (e) {
+        if (e.target.tagName === "A") navLinks.classList.remove("open");
+      });
+
+      // İsteğe bağlı WhatsApp / Telegram / Play Store düğmelerini otomatik bağla
+      if (SITE_CONFIG.playStoreTestUrl) {
+        var playBtn = document.getElementById("playQuickBtn");
+        playBtn.href = SITE_CONFIG.playStoreTestUrl;
+        playBtn.removeAttribute("data-open-tab");
+        playBtn.target = "_blank";
+        playBtn.rel = "noopener noreferrer";
+        playBtn.textContent = "Play Store";
+      }
+      var extraGrid = document.getElementById("supportCardsGrid");
+      if (SITE_CONFIG.whatsappNumber) {
+        var waNum = SITE_CONFIG.whatsappNumber.replace(/\D/g, "");
+        var waCard = document.createElement("div");
+        waCard.className = "card-3d support-card";
+        waCard.innerHTML = "<div class=\"feat-icon\">🟢</div><h3>WhatsApp Destek</h3><p>Hızlı kurulum ve lisans desteği için WhatsApp üzerinden yazabilirsiniz.</p>";
+        var waLink = document.createElement("a");
+        waLink.className = "btn btn-success btn-sm";
+        waLink.href = "https://wa.me/" + waNum + "?text=" + encodeURIComponent("Merhaba, Oscar hakkında bilgi almak istiyorum.");
+        waLink.target = "_blank";
+        waLink.rel = "noopener noreferrer";
+        waLink.textContent = "WhatsApp’ta Yaz";
+        waCard.appendChild(waLink);
+        extraGrid.appendChild(waCard);
+      }
+      if (SITE_CONFIG.telegramUrl) {
+        var tgCard = document.createElement("div");
+        tgCard.className = "card-3d support-card";
+        tgCard.innerHTML = "<div class=\"feat-icon\">✈️</div><h3>Telegram Grubu</h3><p>Duyurular, kullanıcı deneyimleri ve hızlı destek için Telegram topluluğuna katılın.</p>";
+        var tgLink = document.createElement("a");
+        tgLink.className = "btn btn-primary btn-sm";
+        tgLink.href = SITE_CONFIG.telegramUrl;
+        tgLink.target = "_blank";
+        tgLink.rel = "noopener noreferrer";
+        tgLink.textContent = "Telegram’a Katıl";
+        tgCard.appendChild(tgLink);
+        extraGrid.appendChild(tgCard);
+      }
+
+      // Modül vitrini
+      var activeCat = "ALL";
+      var activeModId = "tv";
+      var modGrid = document.getElementById("moduleGrid");
+
+      function updateModuleDetail(mod) {
+        document.getElementById("modDetailCat").textContent = mod.catLabel;
+        document.getElementById("modDetailCred").style.display = mod.cred ? "inline-block" : "none";
+        document.getElementById("modDetailTitle").textContent = mod.name;
+        document.getElementById("modDetailDesc").textContent = mod.desc;
+      }
+
+      function renderModules() {
+        modGrid.innerHTML = "";
+        var list = MODULES.filter(function (m) {
+          return activeCat === "ALL" || m.cat === activeCat;
+        });
+        list.forEach(function (m) {
+          var btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "mod-tile" + (m.id === activeModId ? " active" : "");
+          btn.title = m.name + " — " + m.desc;
+
+          var badge = document.createElement("div");
+          badge.className = "mod-badge";
+          badge.style.background = m.color;
+          badge.textContent = m.icon;
+
+          var label = document.createElement("div");
+          label.className = "mod-title";
+          label.textContent = m.name;
+
+          btn.appendChild(badge);
+          btn.appendChild(label);
+          btn.addEventListener("click", function () {
+            activeModId = m.id;
+            renderModules();
+            updateModuleDetail(m);
+          });
+          modGrid.appendChild(btn);
+        });
+      }
+
+      document.getElementById("moduleFilters").addEventListener("click", function (e) {
+        var chip = e.target.closest(".chip");
+        if (!chip) return;
+        document.querySelectorAll("#moduleFilters .chip").forEach(function (c) {
+          c.classList.remove("active");
+        });
+        chip.classList.add("active");
+        activeCat = chip.getAttribute("data-cat") || "ALL";
+        var first = MODULES.find(function (m) { return activeCat === "ALL" || m.cat === activeCat; });
+        if (first) {
+          activeModId = first.id;
+          updateModuleDetail(first);
+        }
+        renderModules();
+      });
+      renderModules();
+      updateModuleDetail(MODULES.find(function (m) { return m.id === activeModId; }));
+
+      // Sekmeler
+      function openPortalTab(tabName) {
+        document.querySelectorAll(".tab-btn").forEach(function (b) {
+          var match = b.getAttribute("data-tab") === tabName;
+          b.classList.toggle("active", match);
+          b.setAttribute("aria-selected", match ? "true" : "false");
+        });
+        document.getElementById("formTrial").classList.toggle("active", tabName === "trial");
+        document.getElementById("formDevice").classList.toggle("active", tabName === "device");
+        document.getElementById("formForgot").classList.toggle("active", tabName === "forgot");
+      }
+
+      document.querySelectorAll(".tab-btn").forEach(function (b) {
+        b.addEventListener("click", function () {
+          openPortalTab(b.getAttribute("data-tab"));
+        });
+      });
+      document.querySelectorAll("[data-open-tab]").forEach(function (el) {
+        el.addEventListener("click", function () {
+          openPortalTab(el.getAttribute("data-open-tab"));
+        });
+      });
+
+      // Talep çıktısı ve güvenli kopyalama
+      function copyText(text, btn) {
+        function done() {
+          var old = btn.textContent;
+          btn.textContent = "✓ Kopyalandı";
+          setTimeout(function () { btn.textContent = old; }, 1600);
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(done).catch(fallback);
+        } else {
+          fallback();
+        }
+        function fallback() {
+          var ta = document.createElement("textarea");
+          ta.value = text;
+          ta.style.position = "fixed";
+          ta.style.left = "-9999px";
+          document.body.appendChild(ta);
+          ta.select();
+          try { document.execCommand("copy"); } catch (_) {}
+          document.body.removeChild(ta);
+          done();
+        }
+      }
+
+      function renderResult(box, isErr, heading, bodyText, emailSubject) {
+        box.className = "result-box" + (isErr ? " err" : "");
+        box.innerHTML = "";
+        var strong = document.createElement("strong");
+        strong.textContent = heading;
+        box.appendChild(strong);
+        if (isErr) {
+          var p = document.createElement("div");
+          p.style.marginTop = "4px";
+          p.textContent = bodyText;
+          box.appendChild(p);
+          box.style.display = "block";
+          return;
+        }
+        var pre = document.createElement("pre");
+        pre.textContent = bodyText;
+        box.appendChild(pre);
+
+        var row = document.createElement("div");
+        row.className = "form-actions";
+        row.style.marginTop = "8px";
+
+        var mailA = document.createElement("a");
+        mailA.className = "btn btn-primary btn-sm";
+        mailA.href = "mailto:" + SITE_CONFIG.supportEmail + "?subject=" + encodeURIComponent(emailSubject) + "&body=" + encodeURIComponent(bodyText);
+        mailA.textContent = "✉️ E-Posta ile Gönder";
+        row.appendChild(mailA);
+
+        var copyBtn = document.createElement("button");
+        copyBtn.type = "button";
+        copyBtn.className = "btn btn-secondary btn-sm";
+        copyBtn.textContent = "📋 Talebi Kopyala";
+        copyBtn.addEventListener("click", function () { copyText(bodyText, copyBtn); });
+        row.appendChild(copyBtn);
+
+        if (SITE_CONFIG.whatsappNumber) {
+          var waA = document.createElement("a");
+          waA.className = "btn btn-success btn-sm";
+          waA.href = "https://wa.me/" + SITE_CONFIG.whatsappNumber.replace(/\D/g, "") + "?text=" + encodeURIComponent(bodyText);
+          waA.target = "_blank";
+          waA.rel = "noopener noreferrer";
+          waA.textContent = "🟢 WhatsApp’tan Gönder";
+          row.appendChild(waA);
+        }
+
+        box.appendChild(row);
+        box.style.display = "block";
+      }
+
+      function nowLabel() {
+        try {
+          return new Date().toLocaleString("tr-TR");
+        } catch (_) {
+          return new Date().toISOString();
+        }
+      }
+
+      document.getElementById("formTrial").addEventListener("submit", function (e) {
+        e.preventDefault();
+        var box = document.getElementById("resTrial");
+        var email = document.getElementById("trialEmail").value.trim().toLowerCase();
+        var phone = document.getElementById("trialPhone").value.trim() || "-";
+        var car = document.getElementById("trialCar").value.trim() || "-";
+        var src = document.getElementById("trialSource").value;
+        var ok = document.getElementById("trialConfirm").checked;
+
+        if (!email || email.indexOf("@") === -1 || email.indexOf(".") === -1) {
+          renderResult(box, true, "Eksik veya geçersiz Gmail adresi", "Lütfen Google Play Store’da kullandığınız geçerli bir e-posta adresi girin.");
+          return;
+        }
+        if (!ok) {
+          renderResult(box, true, "Onay gerekli", "Devam etmek için park halinde kullanım ve deneme şartı kutucuğunu işaretleyin.");
+          return;
+        }
+
+        var text = [
+          "OSCAR — 24 SAAT DENEME & TEST TALEBİ",
+          "Tarih: " + nowLabel(),
+          "Play Store Gmail: " + email,
+          "Telefon / Android: " + phone,
+          "Araç / Ekran: " + car,
+          "Kaynak: " + src
+        ].join("\n");
+
+        renderResult(box, false, "✅ Talebiniz hazır! Göndermek için aşağıdaki E-Posta veya Kopyala butonunu kullanın.", text, "Oscar Deneme Talebi — " + email);
+
+        if (SITE_CONFIG.portalApiUrl) {
+          fetch(SITE_CONFIG.portalApiUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "trial_request", email: email, phone: phone, car: car, source: src })
+          }).catch(function () {});
+        }
+      });
+
+      document.getElementById("btnCheckTrialStatus").addEventListener("click", function () {
+        var box = document.getElementById("resTrial");
+        var email = document.getElementById("trialEmail").value.trim().toLowerCase();
+        if (!email || email.indexOf("@") === -1) {
+          renderResult(box, true, "E-posta gerekli", "Durum sorgulamak için önce yukarıya başvuru yaptığınız Gmail adresini yazın.");
+          return;
+        }
+        if (!SITE_CONFIG.portalApiUrl) {
+          var txt = "OSCAR — BAŞVURU DURUMU SORGULAMA\nTarih: " + nowLabel() + "\nGmail: " + email;
+          renderResult(box, false, "ℹ️ Otomatik sorgulama henüz bağlı değil; durumunuzu tek tıkla e-postayla sorabilirsiniz.", txt, "Oscar Deneme Durumu — " + email);
+          return;
+        }
+        fetch(SITE_CONFIG.portalApiUrl + "?action=status&email=" + encodeURIComponent(email))
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            renderResult(box, false, "Başvuru Durumu", JSON.stringify(d, null, 2), "Oscar Deneme Durumu — " + email);
+          })
+          .catch(function () {
+            renderResult(box, true, "Sorgulanamadı", "Şu anda sunucuya ulaşılamadı. Lütfen biraz sonra tekrar deneyin veya e-posta gönderin.");
+          });
+      });
+
+      document.getElementById("formDevice").addEventListener("submit", function (e) {
+        e.preventDefault();
+        var box = document.getElementById("resDevice");
+        var email = document.getElementById("devEmail").value.trim().toLowerCase();
+        var key = document.getElementById("devKey").value.trim().toUpperCase() || "-";
+        var oldId = document.getElementById("devOldId").value.trim().toUpperCase() || "-";
+        var newId = document.getElementById("devNewId").value.trim().toUpperCase();
+        var note = document.getElementById("devNote").value.trim() || "-";
+
+        if (!email || email.indexOf("@") === -1) {
+          renderResult(box, true, "Eksik Gmail", "Lisansa kayıtlı e-posta adresinizi girin.");
+          return;
+        }
+        if (!newId) {
+          renderResult(box, true, "Yeni cihaz kimliği gerekli", "Oscar → Ayarlar → Lisans & Hesap ekranındaki CAR-XXXX-XXXX kodunu yazın.");
+          return;
+        }
+        var text = [
+          "OSCAR — CİHAZ DEĞİŞTİRME TALEBİ",
+          "Tarih: " + nowLabel(),
+          "Kayıtlı Gmail: " + email,
+          "Lisans Anahtarı: " + key,
+          "Eski Cihaz ID: " + oldId,
+          "Yeni Cihaz ID: " + newId,
+          "Not: " + note
+        ].join("\n");
+        renderResult(box, false, "✅ Cihaz taşıma talebiniz hazırlandı!", text, "Oscar Cihaz Değiştir — " + email);
+      });
+
+      document.getElementById("formForgot").addEventListener("submit", function (e) {
+        e.preventDefault();
+        var box = document.getElementById("resForgot");
+        var email = document.getElementById("forgotEmail").value.trim().toLowerCase();
+        var dev = document.getElementById("forgotDevice").value.trim().toUpperCase() || "-";
+        var note = document.getElementById("forgotNote").value.trim() || "-";
+        if (!email || email.indexOf("@") === -1) {
+          renderResult(box, true, "Eksik Gmail", "Satın almada kullandığınız Gmail adresini girin.");
+          return;
+        }
+        var text = [
+          "OSCAR — LİSANS ANAHTARI KURTARMA TALEBİ",
+          "Tarih: " + nowLabel(),
+          "Kayıtlı Gmail: " + email,
+          "Mevcut Cihaz ID: " + dev,
+          "Ek Bilgi: " + note
+        ].join("\n");
+        renderResult(box, false, "✅ Anahtar kurtarma talebiniz hazırlandı!", text, "Oscar Anahtar Kurtarma — " + email);
+      });
+
+      // SSS
+      var faqList = document.getElementById("faqList");
+      FAQS.forEach(function (item) {
+        var card = document.createElement("div");
+        card.className = "card-3d faq-item";
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "faq-q";
+        btn.setAttribute("aria-expanded", "false");
+        var qSpan = document.createElement("span");
+        qSpan.textContent = item.q;
+        var plus = document.createElement("span");
+        plus.className = "faq-plus";
+        plus.textContent = "+";
+        btn.appendChild(qSpan);
+        btn.appendChild(plus);
+
+        var ans = document.createElement("div");
+        ans.className = "faq-a";
+        ans.textContent = item.a;
+
+        btn.addEventListener("click", function () {
+          var open = card.classList.toggle("open");
+          btn.setAttribute("aria-expanded", open ? "true" : "false");
+          plus.textContent = open ? "−" : "+";
+        });
+
+        card.appendChild(btn);
+        card.appendChild(ans);
+        faqList.appendChild(card);
+      });
+
+      // Yasal Modal
+      var legalModal = document.getElementById("legalModal");
+      function closeLegal() { legalModal.classList.remove("open"); }
+      document.querySelectorAll("[data-legal]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          var data = LEGAL[b.getAttribute("data-legal")];
+          if (!data) return;
+          document.getElementById("legalModalTitle").textContent = data.title;
+          document.getElementById("legalModalBody").innerHTML = data.html;
+          legalModal.classList.add("open");
+        });
+      });
+      document.getElementById("btnCloseLegal").addEventListener("click", closeLegal);
+      legalModal.addEventListener("click", function (e) {
+        if (e.target === legalModal) closeLegal();
+      });
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape") closeLegal();
+      });
+
+      // Hızlı Yardım Paneli
+      var helpPanel = document.getElementById("helpPanel");
+      var helpContent = document.getElementById("helpContent");
+      function renderHelpHome() {
+        helpContent.innerHTML = "";
+        var intro = document.createElement("p");
+        intro.style.fontSize = "13.5px";
+        intro.style.marginBottom = "10px";
+        intro.style.color = "var(--text-soft)";
+        intro.textContent = "Merhaba! Aşağıdan merak ettiğiniz konuyu seçin:";
+        helpContent.appendChild(intro);
+        var list = document.createElement("div");
+        list.className = "help-q-list";
+        QUICK_HELP.forEach(function (item) {
+          var qb = document.createElement("button");
+          qb.type = "button";
+          qb.className = "help-q-btn";
+          qb.textContent = item.q;
+          qb.addEventListener("click", function () { renderHelpAnswer(item); });
+          list.appendChild(qb);
+        });
+        helpContent.appendChild(list);
+      }
+      function renderHelpAnswer(item) {
+        helpContent.innerHTML = "";
+        var qTitle = document.createElement("div");
+        qTitle.style.fontWeight = "800";
+        qTitle.style.fontSize = "14px";
+        qTitle.style.marginBottom = "8px";
+        qTitle.textContent = item.q;
+        var box = document.createElement("div");
+        box.className = "help-answer";
+        box.textContent = item.a;
+        var row = document.createElement("div");
+        row.style.display = "flex";
+        row.style.gap = "8px";
+        var back = document.createElement("button");
+        back.type = "button";
+        back.className = "btn btn-secondary btn-sm";
+        back.textContent = "← Sorular";
+        back.addEventListener("click", renderHelpHome);
+        var mail = document.createElement("a");
+        mail.className = "btn btn-primary btn-sm";
+        mail.href = "mailto:" + SITE_CONFIG.supportEmail + "?subject=" + encodeURIComponent("Oscar Yardım: " + item.q);
+        mail.textContent = "Destek";
+        row.appendChild(back);
+        row.appendChild(mail);
+        helpContent.appendChild(qTitle);
+        helpContent.appendChild(box);
+        helpContent.appendChild(row);
+      }
+      function toggleHelp(open) {
+        if (open) { renderHelpHome(); helpPanel.classList.add("open"); }
+        else { helpPanel.classList.remove("open"); }
+      }
+      document.getElementById("btnHelpFab").addEventListener("click", function () {
+        toggleHelp(!helpPanel.classList.contains("open"));
+      });
+      document.getElementById("btnOpenHelpFromCard").addEventListener("click", function () { toggleHelp(true); });
+      document.getElementById("btnCloseHelp").addEventListener("click", function () { toggleHelp(false); });
+
+      // Canlı duyuru (duyuru.json)
       fetch("duyuru.json?t=" + Date.now())
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (d) {
-          if (!d) return;
-          if (d.aktif && d.mesaj) {
-            document.getElementById("noticeTitle").textContent = "📢 " + (d.baslik || "Duyuru");
-            document.getElementById("noticeMsg").textContent = d.mesaj;
-            document.getElementById("noticeBox").style.display = "block";
-          }
-          if (d.yenilikler && d.yenilikler.length) {
-            var ul = document.getElementById("changelogList");
-            d.yenilikler.forEach(function (item) {
+          if (!d || !d.aktif) return;
+          document.getElementById("annTitle").textContent = d.baslik || "Duyuru";
+          document.getElementById("annMsg").textContent = d.mesaj || "";
+          var ul = document.getElementById("annList");
+          ul.innerHTML = "";
+          if (Array.isArray(d.yenilikler)) {
+            d.yenilikler.forEach(function (line) {
               var li = document.createElement("li");
-              li.textContent = item;
+              li.textContent = String(line);
               ul.appendChild(li);
             });
-            document.getElementById("changelogCard").style.display = "block";
           }
+          document.getElementById("announcementWrap").style.display = "block";
         })
         .catch(function () {});
+      document.getElementById("btnCloseAnn").addEventListener("click", function () {
+        document.getElementById("announcementWrap").style.display = "none";
+      });
+
+      // Uzaktan uygulama adı (remote_config.json)
+      fetch("remote_config.json?t=" + Date.now())
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) {
+          if (d && d.appName) setBrandName(d.appName);
+        })
+        .catch(function () {});
+
+      // GitHub Releases en son sürüm ve Oscar.apk bağlantısı
+      var apiUrl = "https://api.github.com/repos/" + SITE_CONFIG.repoOwner + "/" + SITE_CONFIG.repoName + "/releases/latest";
+      fetch(apiUrl)
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (rel) {
+          var badge = document.getElementById("latestVersionBadge");
+          var titleEl = document.getElementById("releaseTitleText");
+          var metaEl = document.getElementById("releaseMetaText");
+          var apkBtn = document.getElementById("heroApkBtn");
+          var relLink = document.getElementById("supportReleaseLink");
+          if (!rel) {
+            badge.textContent = "📦 Yayın sayfası hazır";
+            metaEl.textContent = "Güncel sürüm için sürüm sayfasına bakın.";
+            return;
+          }
+          var displayName = rel.name || rel.tag_name || "Son Sürüm";
+          badge.textContent = "✨ " + displayName;
+          titleEl.textContent = displayName;
+          var dateText = rel.published_at ? new Date(rel.published_at).toLocaleDateString("tr-TR") : "";
+          metaEl.textContent = dateText ? ("Yayın tarihi: " + dateText) : "İmzalı yayın paketi";
+          if (rel.html_url) relLink.href = rel.html_url;
+          if (Array.isArray(rel.assets)) {
+            var apk = rel.assets.find(function (a) { return a.name === "Oscar.apk"; }) ||
+              rel.assets.find(function (a) { return /\.apk$/i.test(a.name || ""); });
+            if (apk && apk.browser_download_url) {
+              apkBtn.href = apk.browser_download_url;
+              apkBtn.textContent = "⬇ Oscar.apk İndir";
+              var sizeMb = apk.size ? (apk.size / 1048576).toFixed(1) + " MB" : "";
+              if (sizeMb) metaEl.textContent += " • APK " + sizeMb;
+            }
+          }
+        })
+        .catch(function () {
+          document.getElementById("latestVersionBadge").textContent = "📦 Yayın sayfası hazır";
+          document.getElementById("releaseMetaText").textContent = "Sürüm bilgisi sürüm sayfasından açılabilir.";
+        });
     })();
   </script>
 </body>
